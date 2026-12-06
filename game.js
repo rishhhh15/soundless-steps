@@ -34,6 +34,7 @@ const state = {
   height: canvas.height,
   mode: "start",
   paused: false,
+  playerIsMoving: false,
   levelIndex: 0,
   detection: 0,
   noisePhaseElapsed: 0,
@@ -553,6 +554,7 @@ function resetGame() {
   setAmbienceNoiseLevel();
   state.riskWarningTimer = 0;
   state.paused = false;
+  state.playerIsMoving = false;
   state.mode = "playing";
   state.lastTime = performance.now();
   runStats.quietMovementActive = false;
@@ -913,6 +915,7 @@ function toggleHiding() {
 
   playCue(wasHidden ? "cover-exit" : "cover-enter");
   keys.clear();
+  state.playerIsMoving = false;
   updateCoverUI();
 }
 
@@ -1028,6 +1031,9 @@ function updateHud() {
   const warning = state.mode === "playing" &&
     timeRemaining <= state.noiseWarningDuration;
 
+  riskWarning.textContent = runStats.quietMovementActive
+    ? "QUIET = RISK"
+    : "RISK RISING";
   noiseStatus.className = `noise-status ${state.noiseIsLoud ? "loud" : "quiet"}${warning ? " warning" : ""}`;
   noiseCountdown.textContent = warning
     ? `NEXT: ${state.noiseIsLoud ? "QUIET" : "LOUD"} · ${timeRemaining.toFixed(1)}s`
@@ -1194,6 +1200,7 @@ function update(deltaTime) {
   runStats.elapsedSeconds += deltaTime;
   updateNoise(deltaTime);
   const isMoving = movePlayer(deltaTime);
+  state.playerIsMoving = isMoving;
   updateFootsteps(deltaTime, isMoving);
   updateDetection(deltaTime, isMoving);
   if (state.mode !== "playing") return;
@@ -1275,6 +1282,9 @@ function drawExit() {
   );
   context.fillStyle = locked ? "#d5aa72" : "#66d6a3";
   context.fillRect(exit.x, exit.y, exit.width, exit.height);
+  context.strokeStyle = locked ? "#ffe4b9" : "#d9ffec";
+  context.lineWidth = 2;
+  context.strokeRect(exit.x + 1, exit.y + 1, exit.width - 2, exit.height - 2);
   context.fillStyle = locked ? "#2d1e10" : "#091812";
   context.font = "800 14px system-ui";
   context.textAlign = "center";
@@ -1289,6 +1299,15 @@ function drawObjectives() {
   for (const objective of objectives) {
     context.save();
     context.translate(objective.x, objective.y);
+
+    context.beginPath();
+    context.arc(0, 0, objective.radius + 5, 0, Math.PI * 2);
+    context.fillStyle = objective.collected
+      ? "rgba(102, 214, 163, 0.16)"
+      : objective.shape === "card"
+        ? "rgba(119, 196, 230, 0.16)"
+        : "rgba(213, 170, 114, 0.18)";
+    context.fill();
 
     if (objective.collected) {
       context.beginPath();
@@ -1324,14 +1343,23 @@ function drawObjectives() {
     }
 
     context.restore();
-    context.fillStyle = objective.collected ? "#9ce0b6" : "#f4f6f8";
-    context.font = "800 9px system-ui";
-    context.textAlign = "center";
-    context.fillText(
-      objective.collected ? "SECURED" : objective.label,
-      objective.x,
-      objective.y + 27,
+    const label = objective.collected ? "SECURED" : objective.label;
+    context.font = "800 10px system-ui";
+    const labelWidth = context.measureText(label).width + 8;
+    context.fillStyle = "rgba(11, 16, 23, 0.88)";
+    context.fillRect(
+      objective.x - labelWidth / 2,
+      objective.y + 18,
+      labelWidth,
+      14,
     );
+    context.fillStyle = objective.collected
+      ? "#9ce0b6"
+      : objective.shape === "card"
+        ? "#d9f3ff"
+        : "#ffe4b9";
+    context.textAlign = "center";
+    context.fillText(label, objective.x, objective.y + 29);
   }
 }
 
@@ -1343,9 +1371,9 @@ function drawHazardRoutes() {
       context.lineTo(hazard.patrolPoints[index].x, hazard.patrolPoints[index].y);
     }
     context.closePath();
-    context.strokeStyle = "rgba(229, 107, 115, 0.42)";
-    context.lineWidth = 2;
-    context.setLineDash([5, 6]);
+    context.strokeStyle = "rgba(255, 126, 137, 0.68)";
+    context.lineWidth = 2.5;
+    context.setLineDash([7, 5]);
     context.stroke();
     context.setLineDash([]);
   }
@@ -1359,7 +1387,7 @@ function drawHazards() {
 
     context.beginPath();
     context.arc(0, 0, hazard.radius + 6, 0, Math.PI * 2);
-    context.fillStyle = "rgba(229, 107, 115, 0.18)";
+    context.fillStyle = "rgba(229, 107, 115, 0.24)";
     context.fill();
     context.fillStyle = "#e56b73";
     context.fillRect(
@@ -1403,17 +1431,17 @@ function drawObstacles() {
 
 function drawHidingZones() {
   for (const zone of hidingZones) {
-    context.fillStyle = "rgba(7, 13, 17, 0.88)";
+    context.fillStyle = "rgba(7, 13, 17, 0.94)";
     context.fillRect(zone.x, zone.y, zone.width, zone.height);
-    context.strokeStyle = "rgba(114, 157, 139, 0.75)";
-    context.lineWidth = 2;
+    context.strokeStyle = "rgba(142, 205, 174, 0.95)";
+    context.lineWidth = 2.5;
     context.setLineDash([5, 4]);
     context.strokeRect(zone.x + 1, zone.y + 1, zone.width - 2, zone.height - 2);
     context.setLineDash([]);
 
-    context.fillStyle = "#263a36";
+    context.fillStyle = "#2c443d";
     context.fillRect(zone.x + 9, zone.y + 8, zone.width - 18, zone.height - 22);
-    context.strokeStyle = "#527267";
+    context.strokeStyle = "#719b87";
     context.lineWidth = 2;
     context.strokeRect(zone.x + 9, zone.y + 8, zone.width - 18, zone.height - 22);
     context.strokeStyle = "rgba(164, 200, 180, 0.6)";
@@ -1425,8 +1453,8 @@ function drawHidingZones() {
     context.lineTo(zone.x + zone.width - 16, zone.y + zone.height - 19);
     context.stroke();
 
-    context.fillStyle = "#bad2c3";
-    context.font = "700 9px system-ui";
+    context.fillStyle = "#d3f0dc";
+    context.font = "800 10px system-ui";
     context.textAlign = "center";
     context.fillText("COVER", zone.x + zone.width / 2, zone.y + zone.height - 5);
   }
@@ -1474,13 +1502,13 @@ function drawGuardVision() {
 
     context.closePath();
     context.fillStyle = guard.seesPlayer
-      ? "rgba(229, 107, 115, 0.28)"
-      : "rgba(238, 190, 103, 0.17)";
+      ? "rgba(229, 107, 115, 0.36)"
+      : "rgba(238, 190, 103, 0.2)";
     context.fill();
     context.strokeStyle = guard.seesPlayer
-      ? "rgba(229, 107, 115, 0.7)"
-      : "rgba(238, 190, 103, 0.42)";
-    context.lineWidth = 1;
+      ? "rgba(255, 151, 158, 0.94)"
+      : "rgba(255, 211, 135, 0.72)";
+    context.lineWidth = 1.5;
     context.stroke();
   }
 }
@@ -1520,6 +1548,30 @@ function drawPlayer() {
       : "rgba(213, 170, 114, 0.20)";
   context.fill();
 
+  const movementFeedbackActive =
+    state.mode === "playing" &&
+    !state.paused &&
+    state.playerIsMoving &&
+    !player.hidden;
+  if (movementFeedbackActive) {
+    const pulse = (Math.sin(runStats.elapsedSeconds * 10) + 1) / 2;
+    context.beginPath();
+    context.arc(
+      player.x,
+      player.y,
+      player.radius + 4 + pulse * 3,
+      0,
+      Math.PI * 2,
+    );
+    context.strokeStyle = state.noiseIsLoud
+      ? `rgba(102, 214, 163, ${0.5 + pulse * 0.25})`
+      : `rgba(229, 107, 115, ${0.6 + pulse * 0.25})`;
+    context.lineWidth = state.noiseIsLoud ? 2 : 2.5;
+    if (!state.noiseIsLoud) context.setLineDash([4, 3]);
+    context.stroke();
+    context.setLineDash([]);
+  }
+
   context.beginPath();
   context.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
   context.fillStyle = player.hidden
@@ -1528,8 +1580,11 @@ function drawPlayer() {
       ? "#e56b73"
       : "#edf4f7";
   context.fill();
-  context.strokeStyle = player.hidden ? "#92c9a7" : "#0b1017";
-  context.lineWidth = 4;
+  context.strokeStyle = "#071017";
+  context.lineWidth = 5;
+  context.stroke();
+  context.strokeStyle = player.hidden ? "#b9e8c8" : "#ffffff";
+  context.lineWidth = 1.5;
   context.stroke();
 
   if (player.hidden) {
@@ -1562,6 +1617,7 @@ function togglePause() {
   state.paused = !state.paused;
   playCue(state.paused ? "pause" : "resume");
   keys.clear();
+  state.playerIsMoving = false;
   runStats.quietMovementActive = false;
   pauseScreen.classList.toggle("hidden", !state.paused);
   document.getElementById("pauseButton").textContent =
