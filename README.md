@@ -35,8 +35,10 @@ Open `index.html` directly in a modern browser. No installation or build step is
   you while you are hidden; leaving cover inside a clear vision cone is dangerous.
 - Guards move at a steady patrol speed and turn at each patrol point. Guard speed,
   detection range and cone width can be adjusted in `game.js` under `guardConfig`.
-- Original Web Audio ambience, masked/quiet footsteps, cover cues, warnings, and
-  game-state sounds are generated in `game.js`; no audio downloads are required.
+- Original Web Audio ambience follows the LOUD/QUIET cycle; footsteps, warnings,
+  cover, objective, and game-state sounds are generated in `game.js`. Sound Off
+  mutes all generated audio, ambience stops at victory or defeat, and the game
+  remains playable when browser audio is unavailable. No audio downloads are required.
 
 ## Levels
 

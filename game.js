@@ -212,11 +212,16 @@ let ambienceNoiseSource = null;
 let ambienceNoiseBuffer = null;
 let ambienceOscillators = [];
 let audioMuted = false;
+let audioUnavailable = false;
 let footstepElapsed = 0;
 const activeSoundEffects = new Set();
 
+function getAudioContextConstructor() {
+  return window.AudioContext || window.webkitAudioContext || null;
+}
+
 function updateAudioButton() {
-  if (!window.AudioContext) {
+  if (!getAudioContextConstructor() || audioUnavailable) {
     audioButton.textContent = "Audio N/A";
     audioButton.disabled = true;
     audioButton.setAttribute("aria-label", "Audio unavailable");
@@ -264,47 +269,102 @@ function addAmbientTone(frequency, volume) {
   ambienceOscillators.push(oscillator);
 }
 
+function startAmbience() {
+  if (!audioContext || !masterGainNode || ambienceNoiseSource) return;
+
+  ambienceGainNode = audioContext.createGain();
+  ambienceGainNode.gain.value = 0.55;
+  ambienceGainNode.connect(masterGainNode);
+
+  ambienceNoiseBuffer = createNoiseBuffer(audioContext);
+  ambienceNoiseSource = audioContext.createBufferSource();
+  ambienceNoiseSource.buffer = ambienceNoiseBuffer;
+  ambienceNoiseSource.loop = true;
+  const ambienceFilter = audioContext.createBiquadFilter();
+  ambienceFilter.type = "lowpass";
+  ambienceFilter.frequency.value = 700;
+  ambienceNoiseGainNode = audioContext.createGain();
+  ambienceNoiseGainNode.gain.value = state.noiseIsLoud ? 0.024 : 0.006;
+  ambienceNoiseSource.connect(ambienceFilter);
+  ambienceFilter.connect(ambienceNoiseGainNode);
+  ambienceNoiseGainNode.connect(ambienceGainNode);
+  ambienceNoiseSource.start();
+
+  addAmbientTone(74, 0.008);
+  addAmbientTone(111, 0.004);
+}
+
+function stopAmbience() {
+  if (ambienceNoiseSource) {
+    ambienceNoiseSource.stop();
+    ambienceNoiseSource.disconnect();
+    ambienceNoiseSource = null;
+  }
+  for (const oscillator of ambienceOscillators) {
+    oscillator.stop();
+    oscillator.disconnect();
+  }
+  ambienceOscillators = [];
+  if (ambienceNoiseGainNode) ambienceNoiseGainNode.disconnect();
+  if (ambienceGainNode) ambienceGainNode.disconnect();
+  ambienceNoiseGainNode = null;
+  ambienceGainNode = null;
+  ambienceNoiseBuffer = null;
+}
+
+function stopActiveSoundEffects() {
+  for (const source of activeSoundEffects) {
+    source.stop();
+    source.disconnect();
+  }
+  activeSoundEffects.clear();
+  footstepElapsed = 0;
+}
+
 function ensureAudioStarted() {
-  if (!window.AudioContext) {
+  const AudioContextConstructor = getAudioContextConstructor();
+  if (!AudioContextConstructor || audioUnavailable) {
     updateAudioButton();
     return false;
   }
 
   if (!audioContext) {
     try {
-      audioContext = new window.AudioContext();
+      audioContext = new AudioContextConstructor();
+      masterGainNode = audioContext.createGain();
+      masterGainNode.gain.value = audioMuted ? 0 : MASTER_AUDIO_VOLUME;
+      masterGainNode.connect(audioContext.destination);
     } catch (error) {
       console.warn("Soundless Steps could not initialize audio:", error);
+      audioUnavailable = true;
+      const failedContext = audioContext;
+      audioContext = null;
+      masterGainNode = null;
+      if (failedContext) {
+        failedContext.close().catch((closeError) =>
+          console.warn("Soundless Steps audio could not close:", closeError),
+        );
+      }
       audioButton.textContent = "Audio N/A";
       audioButton.disabled = true;
       audioButton.setAttribute("aria-label", "Audio unavailable");
+      audioButton.setAttribute("aria-pressed", "false");
       return false;
     }
 
-    masterGainNode = audioContext.createGain();
-    masterGainNode.gain.value = audioMuted ? 0 : MASTER_AUDIO_VOLUME;
-    masterGainNode.connect(audioContext.destination);
+  }
 
-    ambienceGainNode = audioContext.createGain();
-    ambienceGainNode.gain.value = 0.55;
-    ambienceGainNode.connect(masterGainNode);
-
-    ambienceNoiseBuffer = createNoiseBuffer(audioContext);
-    ambienceNoiseSource = audioContext.createBufferSource();
-    ambienceNoiseSource.buffer = ambienceNoiseBuffer;
-    ambienceNoiseSource.loop = true;
-    const ambienceFilter = audioContext.createBiquadFilter();
-    ambienceFilter.type = "lowpass";
-    ambienceFilter.frequency.value = 700;
-    ambienceNoiseGainNode = audioContext.createGain();
-    ambienceNoiseSource.connect(ambienceFilter);
-    ambienceFilter.connect(ambienceNoiseGainNode);
-    ambienceNoiseGainNode.connect(ambienceGainNode);
-    ambienceNoiseSource.start();
-
-    addAmbientTone(74, 0.008);
-    addAmbientTone(111, 0.004);
-    setAmbienceNoiseLevel();
+  const gameHasEnded = state.mode === "won" || state.mode === "lost";
+  if (!ambienceNoiseSource && !gameHasEnded) {
+    try {
+      startAmbience();
+    } catch (error) {
+      console.warn("Soundless Steps could not start ambience:", error);
+      audioUnavailable = true;
+      closeAudio();
+      updateAudioButton();
+      return false;
+    }
   }
 
   if (audioContext.state === "suspended") {
@@ -314,6 +374,7 @@ function ensureAudioStarted() {
         console.warn("Soundless Steps audio could not resume:", error),
       );
   }
+  updateAudioButton();
   return true;
 }
 
@@ -386,6 +447,12 @@ function playFootstep() {
     envelope.disconnect();
   };
   source.start(startTime, Math.random() * 0.8, 0.085);
+  playTone(
+    state.noiseIsLoud ? 105 : 135,
+    58,
+    0.075,
+    state.noiseIsLoud ? 0.02 : 0.035,
+  );
 }
 
 function updateFootsteps(deltaTime, isMoving) {
@@ -401,47 +468,47 @@ function updateFootsteps(deltaTime, isMoving) {
   }
 }
 
-function playCue(cue) {
+function playCue(cue, delay = 0) {
   switch (cue) {
     case "cover-enter":
-      playTone(520, 360, 0.15, 0.04);
+      playTone(520, 360, 0.15, 0.04, delay);
       break;
     case "cover-exit":
-      playTone(360, 560, 0.15, 0.04);
+      playTone(360, 560, 0.15, 0.04, delay);
       break;
     case "risk-warning":
-      playTone(760, 520, 0.12, 0.035);
+      playTone(760, 520, 0.12, 0.035, delay);
       break;
     case "guard-alert":
-      playTone(920, 640, 0.16, 0.055);
-      playTone(620, 420, 0.16, 0.04, 0.12);
+      playTone(920, 640, 0.12, 0.055, delay);
+      playTone(620, 420, 0.14, 0.04, delay + 0.14);
       break;
     case "hazard-alert":
-      playTone(680, 460, 0.18, 0.045);
+      playTone(680, 460, 0.16, 0.045, delay);
       break;
     case "target-collected":
-      playTone(520, 820, 0.16, 0.04);
+      playTone(520, 820, 0.16, 0.04, delay);
       break;
     case "game-over":
-      playTone(300, 110, 0.4, 0.07);
+      playTone(300, 110, 0.4, 0.07, delay);
       break;
     case "level-complete":
-      playTone(500, 720, 0.18, 0.05);
-      playTone(700, 900, 0.2, 0.04, 0.15);
+      playTone(500, 720, 0.18, 0.05, delay);
+      playTone(700, 900, 0.2, 0.04, delay + 0.17);
       break;
     case "final-victory":
-      playTone(440, 660, 0.18, 0.055);
-      playTone(660, 880, 0.2, 0.05, 0.14);
-      playTone(880, 1100, 0.25, 0.045, 0.3);
+      playTone(440, 660, 0.18, 0.055, delay);
+      playTone(660, 880, 0.2, 0.05, delay + 0.15);
+      playTone(880, 1100, 0.25, 0.045, delay + 0.32);
       break;
     case "pause":
-      playTone(360, 260, 0.11, 0.03);
+      playTone(360, 260, 0.11, 0.03, delay);
       break;
     case "resume":
-      playTone(360, 520, 0.12, 0.03);
+      playTone(360, 520, 0.12, 0.03, delay);
       break;
     case "restart":
-      playTone(440, 330, 0.12, 0.035);
+      playTone(440, 330, 0.12, 0.035, delay);
       break;
     default:
       break;
@@ -452,10 +519,13 @@ function toggleAudioMute() {
   audioMuted = !audioMuted;
   if (!ensureAudioStarted()) return;
 
-  masterGainNode.gain.setTargetAtTime(
+  const now = audioContext.currentTime;
+  const gain = masterGainNode.gain;
+  gain.cancelScheduledValues(now);
+  gain.setValueAtTime(gain.value, now);
+  gain.linearRampToValueAtTime(
     audioMuted ? 0 : MASTER_AUDIO_VOLUME,
-    audioContext.currentTime,
-    0.025,
+    now + 0.02,
   );
   updateAudioButton();
 }
@@ -464,14 +534,10 @@ function closeAudio() {
   if (!audioContext) return;
 
   const contextToClose = audioContext;
+  stopActiveSoundEffects();
+  stopAmbience();
   audioContext = null;
   masterGainNode = null;
-  ambienceGainNode = null;
-  ambienceNoiseGainNode = null;
-  ambienceNoiseSource = null;
-  ambienceNoiseBuffer = null;
-  ambienceOscillators = [];
-  activeSoundEffects.clear();
   contextToClose
     .close()
     .catch((error) =>
@@ -544,6 +610,7 @@ function loadLevel() {
 }
 
 function resetGame() {
+  stopActiveSoundEffects();
   loadLevel();
   player.x = startingPoint.x;
   player.y = startingPoint.y;
@@ -551,6 +618,7 @@ function resetGame() {
   state.detection = 0;
   state.noisePhaseElapsed = 0;
   state.noiseIsLoud = true;
+  if (audioContext) stopAmbience();
   setAmbienceNoiseLevel();
   state.riskWarningTimer = 0;
   state.paused = false;
@@ -1119,6 +1187,7 @@ function endGame(won, reason = "risk") {
 
   if (won && state.levelIndex < levels.length - 1) {
     runStats.levelsCompleted += 1;
+    stopActiveSoundEffects();
     playCue("level-complete");
     state.mode = "level-complete";
     endEyebrow.textContent = `Level ${state.levelIndex + 1} complete`;
@@ -1130,7 +1199,9 @@ function endGame(won, reason = "risk") {
     continueButton.classList.remove("hidden");
   } else if (won) {
     state.mode = "won";
+    stopActiveSoundEffects();
     playCue("final-victory");
+    stopAmbience();
     endEyebrow.textContent = "Success · Exit reached unseen";
     endTitle.textContent = "Final victory!";
     endMessage.textContent =
@@ -1145,7 +1216,10 @@ function endGame(won, reason = "risk") {
     continueButton.classList.add("hidden");
   } else {
     state.mode = "lost";
-    playCue("game-over");
+    const defeatDelay =
+      reason === "guard" ? 0.32 : reason === "hazard" ? 0.2 : 0.12;
+    playCue("game-over", defeatDelay);
+    stopAmbience();
     if (reason === "guard") {
       endEyebrow.textContent = "Guard alert";
       endTitle.textContent = "You were spotted!";
@@ -1666,24 +1740,24 @@ window.addEventListener("blur", () => {
 window.addEventListener("pagehide", closeAudio);
 
 document.getElementById("playButton").addEventListener("click", () => {
-  ensureAudioStarted();
   startNewRun();
+  ensureAudioStarted();
 });
 playAgainButton.addEventListener("click", () => {
+  replayFromEnd();
   ensureAudioStarted();
   playCue("restart");
-  replayFromEnd();
 });
 continueButton.addEventListener("click", () => {
-  ensureAudioStarted();
   continueToNextLevel();
+  ensureAudioStarted();
 });
 document
   .getElementById("restartButton")
   .addEventListener("click", () => {
+    startNewRun();
     ensureAudioStarted();
     playCue("restart");
-    startNewRun();
   });
 document
   .getElementById("resumeButton")
