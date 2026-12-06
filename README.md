@@ -11,9 +11,17 @@ Open `index.html` directly in a modern browser. No installation or build step is
 - Move: `W`, `A`, `S`, `D` or arrow keys.
 - Hide or leave cover: `E` while inside one of the marked dark cover zones.
 - Pause or resume: `P` or `Escape`.
-- Restart: use the Restart button.
+- Restart the run: use the Restart button. This returns to Level 1 and resets the run statistics.
+- After a loss, Retry Level restarts the current level while retaining run statistics.
 - Reach the cyan exit while background noise masks your footsteps.
 - Moving during quiet moments fills the detection meter. Full detection ends the run.
+- Each run starts with 1000 stealth points. Quiet movement costs 12 points per second;
+  each guard detection costs 250 points. Standing still does not cost points, and
+  each continuous quiet-movement episode counts as one violation.
+- The final victory screen reports score, rating, active completion time, guard
+  detections, quiet-movement violations, and levels completed. Paused time is excluded.
+- Ratings: 900–1000 **MASTER STEALTH**, 700–899 **EXPERT**, 400–699 **SURVIVOR**,
+  and below 400 **DETECTED TOO OFTEN**.
 - A pulsing “Risk rising” cue appears while quiet movement raises detection. The meter
   animates smoothly; being spotted by a guard gives a distinct alert, and reaching
   the exit unseen displays a success message.
@@ -29,8 +37,9 @@ Open `index.html` directly in a modern browser. No installation or build step is
   guard. Practice timing movement with LOUD periods, using cover, and avoiding sight.
 - **Level 2 — Echo Crossing:** a more complex route with seven obstacles and three
   faster guards. Complete Level 1 and select **Continue to Level 2** to proceed.
-- Escape Level 2 unseen to finish the game. Restart restarts the current level;
-  **Play again** after the final victory begins a new run.
+- Escape Level 2 unseen to finish the game. **Play again** after final victory and
+  Restart begin a fresh run with all statistics reset; continuing from Level 1 to
+  Level 2 and retrying a lost level preserve them.
 
 ## Project files
 

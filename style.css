@@ -12,6 +12,7 @@
 body {
   min-width: 320px;
   min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
   display: grid;
   place-items: center;
@@ -23,6 +24,7 @@ body {
 
 .game-shell {
   width: min(960px, calc(100vw - 32px));
+  max-width: 100%;
 }
 
 .game-header {
@@ -69,6 +71,7 @@ button {
 
 .game-stage {
   position: relative;
+  width: 100%;
   overflow: hidden;
   border: 2px solid #39414f;
   border-radius: 8px;
@@ -132,6 +135,20 @@ button {
 .noise-status.warning {
   animation: noise-warning 0.55s ease-in-out infinite alternate;
   box-shadow: 0 0 0 3px rgb(255 221 135 / 35%);
+}
+
+.score-indicator {
+  color: #d7e4f0;
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.score-indicator::before {
+  content: "SCORE ";
+  color: #aeb9c7;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
 }
 
 .noise-countdown {
@@ -202,6 +219,7 @@ button {
 #gameCanvas {
   display: block;
   width: 100%;
+  max-width: 100%;
   height: auto;
   aspect-ratio: 16 / 9;
   background: #1b2230;
@@ -212,14 +230,32 @@ button {
   inset: 58px 0 0;
   z-index: 10;
   display: grid;
-  place-items: center;
+  align-items: start;
   padding: 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: rgb(7 11 17 / 82%);
   backdrop-filter: blur(4px);
 }
 
+.screen-card {
+  margin: auto;
+}
+
 .screen-overlay.hidden {
   display: none;
+}
+
+.screen-overlay.final-victory {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow-y: auto;
+  align-items: start;
+}
+
+.screen-overlay.final-victory .screen-card {
+  margin: auto;
 }
 
 .screen-overlay.guard-caught {
@@ -305,6 +341,52 @@ button {
   line-height: 1.55;
 }
 
+.victory-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0 0;
+  text-align: left;
+}
+
+.victory-stats.hidden {
+  display: none;
+}
+
+.victory-stat {
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid #39485a;
+  border-radius: 6px;
+  background: rgb(12 18 27 / 65%);
+}
+
+.victory-stat dt {
+  color: #aeb9c7;
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.victory-stat dd {
+  margin: 4px 0 0;
+  color: #f4f6f8;
+  font-size: 1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.rating-stat {
+  grid-column: 1 / -1;
+}
+
+.rating-stat dd {
+  color: #9ce0b6;
+  letter-spacing: 0.04em;
+}
+
 .screen-card .eyebrow {
   color: #77c4e6;
   font-size: 0.78rem;
@@ -385,6 +467,14 @@ kbd {
     font-size: 0.62rem;
   }
 
+  .score-indicator {
+    font-size: 0.66rem;
+  }
+
+  .score-indicator::before {
+    content: "";
+  }
+
   .detection-panel {
     max-width: 180px;
   }
@@ -394,6 +484,29 @@ kbd {
   }
 
   .screen-overlay {
-    inset: 52px 0 0;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    padding: 12px;
+  }
+
+  .screen-overlay.final-victory {
+    z-index: 30;
+  }
+
+  .victory-stats {
+    gap: 6px;
+  }
+
+  .victory-stat {
+    padding: 7px;
+  }
+
+  .victory-stat dt {
+    font-size: 0.58rem;
+  }
+
+  .victory-stat dd {
+    font-size: 0.86rem;
   }
 }

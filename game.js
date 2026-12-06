@@ -1,5 +1,9 @@
 "use strict";
 
+const STARTING_STEALTH_SCORE = 1000;
+const QUIET_MOVEMENT_SCORE_PENALTY_PER_SECOND = 12;
+const GUARD_DETECTION_SCORE_PENALTY = 250;
+
 const canvas = document.getElementById("gameCanvas");
 const context = canvas.getContext("2d");
 
@@ -21,6 +25,15 @@ const state = {
   noiseWarningDuration: 1.5,
   riskWarningTimer: 0,
   lastTime: 0,
+};
+
+const runStats = {
+  stealthScore: STARTING_STEALTH_SCORE,
+  elapsedSeconds: 0,
+  detections: 0,
+  quietMovementViolations: 0,
+  levelsCompleted: 0,
+  quietMovementActive: false,
 };
 
 const player = {
@@ -101,6 +114,7 @@ const guards = [];
 const keys = new Set();
 const noiseStatus = document.getElementById("noiseStatus");
 const noiseCountdown = document.getElementById("noiseCountdown");
+const scoreIndicator = document.getElementById("scoreIndicator");
 const detectionFill = document.getElementById("detectionFill");
 const detectionMeter = document.querySelector(".meter");
 const riskWarning = document.getElementById("riskWarning");
@@ -110,6 +124,13 @@ const endScreen = document.getElementById("endScreen");
 const endEyebrow = document.getElementById("endEyebrow");
 const endTitle = document.getElementById("endTitle");
 const endMessage = document.getElementById("endMessage");
+const victoryStats = document.getElementById("victoryStats");
+const finalScore = document.getElementById("finalScore");
+const performanceRating = document.getElementById("performanceRating");
+const completionTime = document.getElementById("completionTime");
+const detectionCount = document.getElementById("detectionCount");
+const quietViolationCount = document.getElementById("quietViolationCount");
+const levelsCompleted = document.getElementById("levelsCompleted");
 const levelIndicator = document.getElementById("levelIndicator");
 const continueButton = document.getElementById("continueButton");
 const playAgainButton = document.getElementById("playAgainButton");
@@ -152,11 +173,18 @@ function resetGame() {
   state.paused = false;
   state.mode = "playing";
   state.lastTime = performance.now();
+  runStats.quietMovementActive = false;
   resetGuards();
   keys.clear();
   pauseScreen.classList.add("hidden");
   endScreen.classList.add("hidden");
-  endScreen.classList.remove("guard-caught", "risk-caught", "success");
+  endScreen.classList.remove(
+    "guard-caught",
+    "risk-caught",
+    "success",
+    "final-victory",
+  );
+  victoryStats.classList.add("hidden");
   document.getElementById("continueButton").classList.add("hidden");
   playAgainButton.classList.add("hidden");
   startScreen.classList.add("hidden");
@@ -165,8 +193,18 @@ function resetGame() {
   updateCoverUI();
 }
 
+function resetRunStats() {
+  runStats.stealthScore = STARTING_STEALTH_SCORE;
+  runStats.elapsedSeconds = 0;
+  runStats.detections = 0;
+  runStats.quietMovementViolations = 0;
+  runStats.levelsCompleted = 0;
+  runStats.quietMovementActive = false;
+}
+
 function startNewRun() {
   state.levelIndex = 0;
+  resetRunStats();
   resetGame();
 }
 
@@ -415,10 +453,24 @@ function updateCoverUI() {
 
 function updateDetection(deltaTime, isMoving) {
   const previousDetection = state.detection;
+  const quietMovement = isMoving && !state.noiseIsLoud;
 
-  if (isMoving && !state.noiseIsLoud) {
+  if (quietMovement) {
+    if (!runStats.quietMovementActive) {
+      runStats.quietMovementViolations += 1;
+    }
+    runStats.quietMovementActive = true;
+    runStats.stealthScore = Math.max(
+      0,
+      runStats.stealthScore -
+        QUIET_MOVEMENT_SCORE_PENALTY_PER_SECOND * deltaTime,
+    );
     state.detection += 28 * deltaTime;
-  } else if (isMoving && state.noiseIsLoud) {
+  } else {
+    runStats.quietMovementActive = false;
+  }
+
+  if (isMoving && state.noiseIsLoud) {
     state.detection = Math.max(0, state.detection - 4 * deltaTime);
   } else if (!isMoving) {
     state.detection = Math.max(0, state.detection - 9 * deltaTime);
@@ -439,12 +491,15 @@ function updateDetection(deltaTime, isMoving) {
 
 function updateHud() {
   const levelNumber = state.levelIndex + 1;
+  const displayedScore = Math.floor(runStats.stealthScore);
   levelIndicator.textContent = `LEVEL ${levelNumber}`;
   levelIndicator.setAttribute(
     "aria-label",
     `Current level ${levelNumber}: ${levels[state.levelIndex].name}`,
   );
   noiseStatus.textContent = state.noiseIsLoud ? "LOUD" : "QUIET";
+  scoreIndicator.textContent = String(displayedScore);
+  scoreIndicator.setAttribute("aria-label", `Stealth score ${displayedScore}`);
   const phaseDuration = state.noiseIsLoud
     ? state.loudDuration
     : state.quietDuration;
@@ -478,6 +533,29 @@ function updateHud() {
   );
 }
 
+function getPerformanceRating(score) {
+  if (score >= 900) return "MASTER STEALTH";
+  if (score >= 700) return "EXPERT";
+  if (score >= 400) return "SURVIVOR";
+  return "DETECTED TOO OFTEN";
+}
+
+function formatElapsedTime(totalSeconds) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = Math.floor(totalSeconds % 60);
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function updateVictoryStats() {
+  const score = Math.floor(runStats.stealthScore);
+  finalScore.textContent = String(score);
+  performanceRating.textContent = getPerformanceRating(score);
+  completionTime.textContent = formatElapsedTime(runStats.elapsedSeconds);
+  detectionCount.textContent = String(runStats.detections);
+  quietViolationCount.textContent = String(runStats.quietMovementViolations);
+  levelsCompleted.textContent = String(runStats.levelsCompleted);
+}
+
 function playerReachedExit() {
   return (
     player.x + player.radius >= exit.x &&
@@ -491,9 +569,16 @@ function endGame(won, reason = "risk") {
   if (state.mode !== "playing") return;
 
   keys.clear();
-  endScreen.classList.remove("guard-caught", "risk-caught", "success");
+  endScreen.classList.remove(
+    "guard-caught",
+    "risk-caught",
+    "success",
+    "final-victory",
+  );
+  victoryStats.classList.add("hidden");
 
   if (won && state.levelIndex < levels.length - 1) {
+    runStats.levelsCompleted += 1;
     state.mode = "level-complete";
     endEyebrow.textContent = `Level ${state.levelIndex + 1} complete`;
     endTitle.textContent = `Next: Level ${state.levelIndex + 2}`;
@@ -509,6 +594,10 @@ function endGame(won, reason = "risk") {
     endMessage.textContent =
       "You escaped both levels without being caught. Well played.";
     endScreen.classList.add("success");
+    endScreen.classList.add("final-victory");
+    runStats.levelsCompleted += 1;
+    updateVictoryStats();
+    victoryStats.classList.remove("hidden");
     playAgainButton.textContent = "Play again";
     playAgainButton.classList.remove("hidden");
     continueButton.classList.add("hidden");
@@ -559,6 +648,7 @@ function replayFromEnd() {
 function update(deltaTime) {
   if (state.mode !== "playing" || state.paused) return;
 
+  runStats.elapsedSeconds += deltaTime;
   updateNoise(deltaTime);
   const isMoving = movePlayer(deltaTime);
   updateDetection(deltaTime, isMoving);
@@ -566,6 +656,11 @@ function update(deltaTime) {
 
   updateGuards(deltaTime);
   if (guards.some((guard) => guard.seesPlayer)) {
+    runStats.detections += 1;
+    runStats.stealthScore = Math.max(
+      0,
+      runStats.stealthScore - GUARD_DETECTION_SCORE_PENALTY,
+    );
     state.detection = 100;
     state.riskWarningTimer = 0;
     updateHud();
@@ -809,6 +904,7 @@ function togglePause() {
 
   state.paused = !state.paused;
   keys.clear();
+  runStats.quietMovementActive = false;
   pauseScreen.classList.toggle("hidden", !state.paused);
   document.getElementById("pauseButton").textContent =
     state.paused ? "Resume" : "Pause";
@@ -855,12 +951,12 @@ window.addEventListener("blur", () => {
   if (state.mode === "playing" && !state.paused) togglePause();
 });
 
-document.getElementById("playButton").addEventListener("click", resetGame);
+document.getElementById("playButton").addEventListener("click", startNewRun);
 playAgainButton.addEventListener("click", replayFromEnd);
 continueButton.addEventListener("click", continueToNextLevel);
 document
   .getElementById("restartButton")
-  .addEventListener("click", resetGame);
+  .addEventListener("click", startNewRun);
 document
   .getElementById("resumeButton")
   .addEventListener("click", togglePause);

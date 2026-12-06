@@ -22,6 +22,7 @@
             <strong id="levelIndicator" class="level-indicator" aria-label="Current level 1">LEVEL 1</strong>
             <span class="hud-label">Background noise</span>
             <strong id="noiseStatus" class="noise-status loud">LOUD</strong>
+            <strong id="scoreIndicator" class="score-indicator" aria-label="Stealth score 1000">1000</strong>
             <span id="noiseCountdown" class="noise-countdown" aria-hidden="true"></span>
           </div>
           <div class="hud-panel detection-panel">
@@ -65,6 +66,32 @@
             <p id="endEyebrow" class="eyebrow">Mission complete</p>
             <h2 id="endTitle">You escaped.</h2>
             <p id="endMessage">The exit is reached.</p>
+            <dl id="victoryStats" class="victory-stats hidden" aria-label="Run statistics">
+              <div class="victory-stat">
+                <dt>Final stealth score</dt>
+                <dd id="finalScore">1000</dd>
+              </div>
+              <div class="victory-stat rating-stat">
+                <dt>Performance rating</dt>
+                <dd id="performanceRating">MASTER STEALTH</dd>
+              </div>
+              <div class="victory-stat">
+                <dt>Completion time</dt>
+                <dd id="completionTime">00:00</dd>
+              </div>
+              <div class="victory-stat">
+                <dt>Guard detections</dt>
+                <dd id="detectionCount">0</dd>
+              </div>
+              <div class="victory-stat">
+                <dt>Quiet movement violations</dt>
+                <dd id="quietViolationCount">0</dd>
+              </div>
+              <div class="victory-stat">
+                <dt>Levels completed</dt>
+                <dd id="levelsCompleted">2</dd>
+              </div>
+            </dl>
             <button id="continueButton" class="primary-button hidden" type="button">Continue to Level 2</button>
             <button id="playAgainButton" class="primary-button" type="button">Play again</button>
           </div>
