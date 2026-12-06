@@ -18,6 +18,7 @@ const state = {
   loudDuration: 5,
   quietDuration: 3,
   noiseWarningDuration: 1.5,
+  riskWarningTimer: 0,
   lastTime: 0,
 };
 
@@ -83,6 +84,7 @@ const noiseStatus = document.getElementById("noiseStatus");
 const noiseCountdown = document.getElementById("noiseCountdown");
 const detectionFill = document.getElementById("detectionFill");
 const detectionMeter = document.querySelector(".meter");
+const riskWarning = document.getElementById("riskWarning");
 const startScreen = document.getElementById("startScreen");
 const pauseScreen = document.getElementById("pauseScreen");
 const endScreen = document.getElementById("endScreen");
@@ -100,6 +102,7 @@ function resetGame() {
   state.detection = 0;
   state.noisePhaseElapsed = 0;
   state.noiseIsLoud = true;
+  state.riskWarningTimer = 0;
   state.paused = false;
   state.mode = "playing";
   state.lastTime = performance.now();
@@ -107,6 +110,7 @@ function resetGame() {
   keys.clear();
   pauseScreen.classList.add("hidden");
   endScreen.classList.add("hidden");
+  endScreen.classList.remove("guard-caught", "risk-caught", "success");
   startScreen.classList.add("hidden");
   document.getElementById("pauseButton").textContent = "Pause";
   updateHud();
@@ -357,6 +361,8 @@ function updateCoverUI() {
 }
 
 function updateDetection(deltaTime, isMoving) {
+  const previousDetection = state.detection;
+
   if (isMoving && !state.noiseIsLoud) {
     state.detection += 28 * deltaTime;
   } else if (isMoving && state.noiseIsLoud) {
@@ -366,7 +372,16 @@ function updateDetection(deltaTime, isMoving) {
   }
 
   state.detection = Math.min(100, state.detection);
-  if (state.detection >= 100) endGame(false);
+  if (state.detection > previousDetection) {
+    state.riskWarningTimer = 0.55;
+  } else {
+    state.riskWarningTimer = Math.max(
+      0,
+      state.riskWarningTimer - deltaTime,
+    );
+  }
+
+  if (state.detection >= 100) endGame(false, "risk");
 }
 
 function updateHud() {
@@ -389,6 +404,11 @@ function updateHud() {
       : state.detection >= 40
         ? "#d5aa72"
         : "#66d6a3";
+  if (state.mode === "playing" && state.riskWarningTimer > 0) {
+    riskWarning.classList.remove("hidden");
+  } else {
+    riskWarning.classList.add("hidden");
+  }
   detectionMeter.setAttribute(
     "aria-valuenow",
     String(Math.round(state.detection)),
@@ -408,16 +428,33 @@ function playerReachedExit() {
   );
 }
 
-function endGame(won) {
+function endGame(won, reason = "risk") {
   if (state.mode !== "playing") return;
 
   state.mode = won ? "won" : "lost";
   keys.clear();
-  endEyebrow.textContent = won ? "Mission complete" : "Detected";
-  endTitle.textContent = won ? "You escaped." : "You were caught.";
-  endMessage.textContent = won
-    ? "The exit was reached before detection peaked."
-    : "A guard spotted you or detection peaked. Use cover and move during LOUD moments.";
+  endScreen.classList.remove("guard-caught", "risk-caught", "success");
+
+  if (won) {
+    endEyebrow.textContent = "Success · Exit reached unseen";
+    endTitle.textContent = "You escaped unseen!";
+    endMessage.textContent =
+      "You reached the exit without being caught. Well played.";
+    endScreen.classList.add("success");
+  } else if (reason === "guard") {
+    endEyebrow.textContent = "Guard alert";
+    endTitle.textContent = "You were spotted!";
+    endMessage.textContent =
+      "A guard saw you outside cover. Stay out of amber vision cones or hide.";
+    endScreen.classList.add("guard-caught");
+  } else {
+    endEyebrow.textContent = "Detection maximum";
+    endTitle.textContent = "Risk reached 100%.";
+    endMessage.textContent =
+      "You made too much noise. Stop during QUIET moments and move during LOUD ones.";
+    endScreen.classList.add("risk-caught");
+  }
+
   endScreen.classList.remove("hidden");
 }
 
@@ -432,8 +469,9 @@ function update(deltaTime) {
   updateGuards(deltaTime);
   if (guards.some((guard) => guard.seesPlayer)) {
     state.detection = 100;
+    state.riskWarningTimer = 0;
     updateHud();
-    endGame(false);
+    endGame(false, "guard");
     return;
   }
 

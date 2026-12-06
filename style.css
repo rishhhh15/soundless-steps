@@ -145,8 +145,9 @@ button {
 }
 
 .meter {
+  position: relative;
   width: min(220px, 40vw);
-  height: 14px;
+  height: 18px;
   overflow: hidden;
   border: 1px solid #596579;
   border-radius: 999px;
@@ -157,7 +158,34 @@ button {
   width: 0%;
   height: 100%;
   background: #66d6a3;
-  transition: width 80ms linear, background-color 160ms linear;
+  transition: width 180ms ease-out, background-color 160ms linear;
+}
+
+.risk-warning {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  z-index: 1;
+  padding: 1px 5px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  color: #fff4e8;
+  background: rgb(137 44 38 / 94%);
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  animation: risk-pulse 0.5s ease-in-out infinite alternate;
+}
+
+.risk-warning.hidden {
+  display: none;
+}
+
+@keyframes risk-pulse {
+  to {
+    filter: brightness(1.35);
+  }
 }
 
 #gameCanvas {
@@ -181,6 +209,31 @@ button {
 
 .screen-overlay.hidden {
   display: none;
+}
+
+.screen-overlay.guard-caught {
+  background: rgb(53 10 16 / 88%);
+  animation: guard-alert 0.3s ease-in-out 2 alternate;
+}
+
+.screen-overlay.guard-caught .screen-card {
+  border-color: #e56b73;
+  box-shadow: 0 0 0 4px rgb(229 107 115 / 20%), 0 18px 50px rgb(0 0 0 / 45%);
+}
+
+.screen-overlay.risk-caught .screen-card {
+  border-color: #d5aa72;
+}
+
+.screen-overlay.success .screen-card {
+  border-color: #66d6a3;
+  box-shadow: 0 0 0 4px rgb(102 214 163 / 18%), 0 18px 50px rgb(0 0 0 / 45%);
+}
+
+@keyframes guard-alert {
+  to {
+    background: rgb(102 18 27 / 94%);
+  }
 }
 
 .cover-status,

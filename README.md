@@ -14,6 +14,9 @@ Open `index.html` directly in a modern browser. No installation or build step is
 - Restart: use the Restart button.
 - Reach the cyan exit while background noise is masking your footsteps.
 - Moving during quiet moments fills the detection meter. Full detection ends the run.
+- A pulsing “Risk rising” cue appears while quiet movement raises detection. The meter
+  animates smoothly; being spotted by a guard gives a distinct alert, and reaching
+  the exit unseen displays a success message.
 - Avoid the two patrolling guards' vision cones; walls and obstacles block their sight.
 - Use the three marked cover zones to hide. Guards keep patrolling but cannot detect
   you while you are hidden; leaving cover inside a clear vision cone is dangerous.
