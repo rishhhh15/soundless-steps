@@ -8,6 +8,18 @@ const HAZARD_COLLISION_DETECTION = 24;
 const FOOTSTEP_INTERVAL = 0.38;
 const MAX_ACTIVE_SOUND_EFFECTS = 8;
 const MASTER_AUDIO_VOLUME = 0.35;
+const PLAYER_COLLISION_STEP = 6;
+const MAX_SIMULATION_STEP = 0.05;
+const MOVEMENT_KEYS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "KeyW",
+  "KeyA",
+  "KeyS",
+  "KeyD",
+]);
 
 const canvas = document.getElementById("gameCanvas");
 const context = canvas.getContext("2d");
@@ -609,6 +621,21 @@ function circleIntersectsRectangle(circle, rectangle) {
   );
 }
 
+function canPlayerOccupy(x, y) {
+  return (
+    x - player.radius >= 0 &&
+    x + player.radius <= state.width &&
+    y - player.radius >= 0 &&
+    y + player.radius <= state.height &&
+    !obstacles.some((obstacle) =>
+      circleIntersectsRectangle(
+        { x, y, radius: player.radius },
+        obstacle,
+      ),
+    )
+  );
+}
+
 // Returns the first segment fraction that intersects a rectangle, or null.
 function segmentRectangleIntersection(start, end, rectangle) {
   let entry = 0;
@@ -783,34 +810,20 @@ function movePlayer(deltaTime) {
   const previousX = player.x;
   const previousY = player.y;
 
-  const testX = {
-    x: player.x + movementX,
-    y: player.y,
-    radius: player.radius,
-  };
-  if (
-    testX.x - player.radius >= 0 &&
-    testX.x + player.radius <= state.width &&
-    !obstacles.some((obstacle) =>
-      circleIntersectsRectangle(testX, obstacle),
-    )
-  ) {
-    player.x = testX.x;
-  }
+  const stepCount = Math.max(
+    1,
+    Math.ceil(Math.hypot(movementX, movementY) / PLAYER_COLLISION_STEP),
+  );
+  const stepX = movementX / stepCount;
+  const stepY = movementY / stepCount;
 
-  const testY = {
-    x: player.x,
-    y: player.y + movementY,
-    radius: player.radius,
-  };
-  if (
-    testY.y - player.radius >= 0 &&
-    testY.y + player.radius <= state.height &&
-    !obstacles.some((obstacle) =>
-      circleIntersectsRectangle(testY, obstacle),
-    )
-  ) {
-    player.y = testY.y;
+  for (let index = 0; index < stepCount; index += 1) {
+    if (canPlayerOccupy(player.x + stepX, player.y)) {
+      player.x += stepX;
+    }
+    if (canPlayerOccupy(player.x, player.y + stepY)) {
+      player.y += stepY;
+    }
   }
 
   return player.x !== previousX || player.y !== previousY;
@@ -1500,19 +1513,17 @@ window.addEventListener("keydown", (event) => {
     return;
   }
 
-  if (
-    [
-      "ArrowLeft",
-      "ArrowRight",
-      "ArrowUp",
-      "ArrowDown",
-      "KeyW",
-      "KeyA",
-      "KeyS",
-      "KeyD",
-    ].includes(event.code)
-  ) {
+  if (MOVEMENT_KEYS.has(event.code)) {
     event.preventDefault();
+    if (
+      !event.repeat &&
+      state.mode === "playing" &&
+      !state.paused &&
+      !player.hidden
+    ) {
+      keys.add(event.code);
+    }
+    return;
   }
 
   if (
@@ -1521,8 +1532,6 @@ window.addEventListener("keydown", (event) => {
   ) {
     togglePause();
   }
-
-  keys.add(event.code);
 });
 
 window.addEventListener("keyup", (event) => {
@@ -1577,15 +1586,23 @@ const requestFrame =
         return window.setTimeout(callback, 1000 / 60);
       };
 
+function updateInSteps(deltaTime) {
+  if (deltaTime <= 0) return;
+
+  const stepCount = Math.ceil(deltaTime / MAX_SIMULATION_STEP);
+  const stepDuration = deltaTime / stepCount;
+  for (let index = 0; index < stepCount; index += 1) {
+    update(stepDuration);
+    if (state.mode !== "playing" || state.paused) break;
+  }
+}
+
 function gameLoop(timestamp) {
   if (!state.lastTime) state.lastTime = timestamp;
-  const deltaTime = Math.min(
-    (timestamp - state.lastTime) / 1000,
-    0.05,
-  );
+  const deltaTime = Math.max(0, (timestamp - state.lastTime) / 1000);
   state.lastTime = timestamp;
 
-  update(deltaTime);
+  updateInSteps(deltaTime);
   draw();
   requestFrame(gameLoop);
 }
