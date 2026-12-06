@@ -27,8 +27,8 @@ Open `index.html` directly in a modern browser. No installation or build step is
   progress for both required objectives.
 - Ratings: 900–1000 **MASTER STEALTH**, 700–899 **EXPERT**, 400–699 **SURVIVOR**,
   and below 400 **DETECTED TOO OFTEN**.
-- A pulsing “Risk rising” cue appears while quiet movement raises detection. The meter
-  animates smoothly; being spotted by a guard gives a distinct alert, and reaching
+- A pulsing warning identifies QUIET movement and scanner hits. The meter animates
+  smoothly; guard detections and scanner hits provide distinct feedback, and reaching
   the exit unseen displays a success message.
 - Avoid the patrolling guards' vision cones; walls and obstacles block their sight.
 - Use the three marked cover zones to hide. Guards keep patrolling but cannot detect

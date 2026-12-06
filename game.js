@@ -2,6 +2,7 @@
 
 const STARTING_STEALTH_SCORE = 1000;
 const QUIET_MOVEMENT_SCORE_PENALTY_PER_SECOND = 12;
+const QUIET_MOVEMENT_DETECTION_PER_SECOND = 20;
 const GUARD_DETECTION_SCORE_PENALTY = 250;
 const HAZARD_COLLISION_SCORE_PENALTY = 80;
 const HAZARD_COLLISION_DETECTION = 24;
@@ -43,6 +44,7 @@ const state = {
   quietDuration: 3,
   noiseWarningDuration: 1.5,
   riskWarningTimer: 0,
+  scannerWarningTimer: 0,
   lastTime: 0,
 };
 
@@ -621,6 +623,7 @@ function resetGame() {
   if (audioContext) stopAmbience();
   setAmbienceNoiseLevel();
   state.riskWarningTimer = 0;
+  state.scannerWarningTimer = 0;
   state.paused = false;
   state.playerIsMoving = false;
   state.mode = "playing";
@@ -911,7 +914,8 @@ function updateHazards(deltaTime) {
       100,
       state.detection + HAZARD_COLLISION_DETECTION,
     );
-    state.riskWarningTimer = 0.55;
+    state.riskWarningTimer = 0.75;
+    state.scannerWarningTimer = 0.75;
     runStats.stealthScore = Math.max(
       0,
       runStats.stealthScore - HAZARD_COLLISION_SCORE_PENALTY,
@@ -1028,7 +1032,7 @@ function updateDetection(deltaTime, isMoving) {
       runStats.stealthScore -
         QUIET_MOVEMENT_SCORE_PENALTY_PER_SECOND * deltaTime,
     );
-    state.detection += 28 * deltaTime;
+    state.detection += QUIET_MOVEMENT_DETECTION_PER_SECOND * deltaTime;
   } else {
     runStats.quietMovementActive = false;
   }
@@ -1099,9 +1103,12 @@ function updateHud() {
   const warning = state.mode === "playing" &&
     timeRemaining <= state.noiseWarningDuration;
 
-  riskWarning.textContent = runStats.quietMovementActive
-    ? "QUIET = RISK"
-    : "RISK RISING";
+  riskWarning.textContent =
+    state.scannerWarningTimer > 0
+      ? "SCANNER HIT"
+      : runStats.quietMovementActive
+        ? "QUIET = RISK"
+        : "RISK RISING";
   noiseStatus.className = `noise-status ${state.noiseIsLoud ? "loud" : "quiet"}${warning ? " warning" : ""}`;
   noiseCountdown.textContent = warning
     ? `NEXT: ${state.noiseIsLoud ? "QUIET" : "LOUD"} · ${timeRemaining.toFixed(1)}s`
@@ -1272,6 +1279,10 @@ function update(deltaTime) {
   if (state.mode !== "playing" || state.paused) return;
 
   runStats.elapsedSeconds += deltaTime;
+  state.scannerWarningTimer = Math.max(
+    0,
+    state.scannerWarningTimer - deltaTime,
+  );
   updateNoise(deltaTime);
   const isMoving = movePlayer(deltaTime);
   state.playerIsMoving = isMoving;
