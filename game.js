@@ -17,6 +17,7 @@ const state = {
   noiseIsLoud: true,
   loudDuration: 5,
   quietDuration: 3,
+  noiseWarningDuration: 1.5,
   lastTime: 0,
 };
 
@@ -47,6 +48,7 @@ const obstacles = [
 
 const keys = new Set();
 const noiseStatus = document.getElementById("noiseStatus");
+const noiseCountdown = document.getElementById("noiseCountdown");
 const detectionFill = document.getElementById("detectionFill");
 const detectionMeter = document.querySelector(".meter");
 const startScreen = document.getElementById("startScreen");
@@ -75,11 +77,16 @@ function resetGame() {
 
 function updateNoise(deltaTime) {
   state.noisePhaseElapsed += deltaTime;
-  const duration = state.noiseIsLoud ? state.loudDuration : state.quietDuration;
 
-  if (state.noisePhaseElapsed >= duration) {
+  let duration = state.noiseIsLoud
+    ? state.loudDuration
+    : state.quietDuration;
+  while (state.noisePhaseElapsed >= duration) {
     state.noisePhaseElapsed -= duration;
     state.noiseIsLoud = !state.noiseIsLoud;
+    duration = state.noiseIsLoud
+      ? state.loudDuration
+      : state.quietDuration;
   }
 }
 
@@ -114,6 +121,8 @@ function movePlayer(deltaTime) {
   const length = Math.hypot(horizontal, vertical);
   const movementX = (horizontal / length) * player.speed * deltaTime;
   const movementY = (vertical / length) * player.speed * deltaTime;
+  const previousX = player.x;
+  const previousY = player.y;
 
   const testX = {
     x: player.x + movementX,
@@ -145,15 +154,15 @@ function movePlayer(deltaTime) {
     player.y = testY.y;
   }
 
-  return true;
+  return player.x !== previousX || player.y !== previousY;
 }
 
 function updateDetection(deltaTime, isMoving) {
   if (isMoving && !state.noiseIsLoud) {
     state.detection += 28 * deltaTime;
-  } else if (state.noiseIsLoud && isMoving) {
+  } else if (isMoving && state.noiseIsLoud) {
     state.detection = Math.max(0, state.detection - 4 * deltaTime);
-  } else {
+  } else if (!isMoving) {
     state.detection = Math.max(0, state.detection - 9 * deltaTime);
   }
 
@@ -163,8 +172,17 @@ function updateDetection(deltaTime, isMoving) {
 
 function updateHud() {
   noiseStatus.textContent = state.noiseIsLoud ? "LOUD" : "QUIET";
-  noiseStatus.className =
-    "noise-status " + (state.noiseIsLoud ? "loud" : "quiet");
+  const phaseDuration = state.noiseIsLoud
+    ? state.loudDuration
+    : state.quietDuration;
+  const timeRemaining = phaseDuration - state.noisePhaseElapsed;
+  const warning = state.mode === "playing" &&
+    timeRemaining <= state.noiseWarningDuration;
+
+  noiseStatus.className = `noise-status ${state.noiseIsLoud ? "loud" : "quiet"}${warning ? " warning" : ""}`;
+  noiseCountdown.textContent = warning
+    ? `NEXT: ${state.noiseIsLoud ? "QUIET" : "LOUD"} · ${timeRemaining.toFixed(1)}s`
+    : "";
   detectionFill.style.width = `${state.detection}%`;
   detectionFill.style.backgroundColor =
     state.detection >= 70
@@ -175,6 +193,10 @@ function updateHud() {
   detectionMeter.setAttribute(
     "aria-valuenow",
     String(Math.round(state.detection)),
+  );
+  detectionMeter.setAttribute(
+    "aria-valuetext",
+    `${Math.round(state.detection)}% detection risk`,
   );
 }
 

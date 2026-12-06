@@ -118,6 +118,26 @@ button {
   background: #d5aa72;
 }
 
+.noise-status.warning {
+  animation: noise-warning 0.55s ease-in-out infinite alternate;
+  box-shadow: 0 0 0 3px rgb(255 221 135 / 35%);
+}
+
+.noise-countdown {
+  color: #ffd887;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+@keyframes noise-warning {
+  to {
+    filter: brightness(1.35);
+    transform: scale(1.04);
+  }
+}
+
 .detection-panel {
   flex: 1;
   max-width: 320px;
@@ -243,10 +263,20 @@ kbd {
 
   .hud {
     height: 52px;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .hud-panel {
+    gap: 6px;
   }
 
   .hud-label {
     display: none;
+  }
+
+  .noise-countdown {
+    font-size: 0.62rem;
   }
 
   .detection-panel {
