@@ -87,9 +87,9 @@ const levels = [
     name: "Echo Crossing",
     exit: { x: 850, y: 145, width: 58, height: 72 },
     guardConfig: {
-      patrolSpeed: 60,
-      detectionRange: 205,
-      visionAngle: Math.PI / 2.25,
+      patrolSpeed: 48,
+      detectionRange: 180,
+      visionAngle: Math.PI / 2.5,
     },
     obstacles: [
       { x: 220, y: 75, width: 42, height: 190 },
