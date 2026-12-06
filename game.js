@@ -26,6 +26,7 @@ const player = {
   y: 270,
   radius: 14,
   speed: 150,
+  hidden: false,
 };
 
 const startingPoint = { x: 94, y: 270, radius: 28 };
@@ -44,6 +45,12 @@ const obstacles = [
   { x: 555, y: 95, width: 40, height: 235 },
   { x: 430, y: 390, width: 165, height: 38 },
   { x: 705, y: 210, width: 42, height: 205 },
+];
+
+const hidingZones = [
+  { x: 130, y: 304, width: 80, height: 54 },
+  { x: 320, y: 313, width: 80, height: 54 },
+  { x: 785, y: 146, width: 80, height: 54 },
 ];
 
 const guardConfig = {
@@ -82,10 +89,14 @@ const endScreen = document.getElementById("endScreen");
 const endEyebrow = document.getElementById("endEyebrow");
 const endTitle = document.getElementById("endTitle");
 const endMessage = document.getElementById("endMessage");
+const coverStatus = document.getElementById("coverStatus");
+const coverPrompt = document.getElementById("coverPrompt");
+let coverUiState = null;
 
 function resetGame() {
   player.x = startingPoint.x;
   player.y = startingPoint.y;
+  player.hidden = false;
   state.detection = 0;
   state.noisePhaseElapsed = 0;
   state.noiseIsLoud = true;
@@ -99,6 +110,7 @@ function resetGame() {
   startScreen.classList.add("hidden");
   document.getElementById("pauseButton").textContent = "Pause";
   updateHud();
+  updateCoverUI();
 }
 
 function resetGuards() {
@@ -205,6 +217,7 @@ function isPointInGuardVision(guard, target) {
 }
 
 function guardSeesPlayer(guard) {
+  if (player.hidden) return false;
   if (isPointInGuardVision(guard, player)) return true;
 
   // Check the player's edge too, so partial cover does not count as fully hidden.
@@ -245,6 +258,8 @@ function updateGuards(deltaTime) {
 }
 
 function movePlayer(deltaTime) {
+  if (player.hidden) return false;
+
   let horizontal = 0;
   let vertical = 0;
 
@@ -292,6 +307,53 @@ function movePlayer(deltaTime) {
   }
 
   return player.x !== previousX || player.y !== previousY;
+}
+
+function getHidingZoneAtPlayer() {
+  return hidingZones.find((zone) =>
+    circleIntersectsRectangle(player, zone),
+  );
+}
+
+function toggleHiding() {
+  if (state.mode !== "playing" || state.paused) return;
+
+  if (player.hidden) {
+    player.hidden = false;
+  } else if (getHidingZoneAtPlayer()) {
+    player.hidden = true;
+  } else {
+    return;
+  }
+
+  keys.clear();
+  updateCoverUI();
+}
+
+function updateCoverUI() {
+  const isNearCover = Boolean(getHidingZoneAtPlayer());
+  const nextCoverUiState = player.hidden
+    ? "hidden"
+    : isNearCover
+      ? "available"
+      : "none";
+  if (nextCoverUiState === coverUiState) return;
+  coverUiState = nextCoverUiState;
+
+  if (player.hidden) {
+    coverStatus.classList.remove("hidden");
+    coverPrompt.textContent = "HIDDEN · PRESS E TO EXIT COVER";
+    coverPrompt.classList.remove("hidden");
+    return;
+  }
+
+  coverStatus.classList.add("hidden");
+  if (isNearCover) {
+    coverPrompt.textContent = "PRESS E TO HIDE";
+    coverPrompt.classList.remove("hidden");
+  } else {
+    coverPrompt.classList.add("hidden");
+  }
 }
 
 function updateDetection(deltaTime, isMoving) {
@@ -454,6 +516,37 @@ function drawObstacles() {
   }
 }
 
+function drawHidingZones() {
+  for (const zone of hidingZones) {
+    context.fillStyle = "rgba(7, 13, 17, 0.88)";
+    context.fillRect(zone.x, zone.y, zone.width, zone.height);
+    context.strokeStyle = "rgba(114, 157, 139, 0.75)";
+    context.lineWidth = 2;
+    context.setLineDash([5, 4]);
+    context.strokeRect(zone.x + 1, zone.y + 1, zone.width - 2, zone.height - 2);
+    context.setLineDash([]);
+
+    context.fillStyle = "#263a36";
+    context.fillRect(zone.x + 9, zone.y + 8, zone.width - 18, zone.height - 22);
+    context.strokeStyle = "#527267";
+    context.lineWidth = 2;
+    context.strokeRect(zone.x + 9, zone.y + 8, zone.width - 18, zone.height - 22);
+    context.strokeStyle = "rgba(164, 200, 180, 0.6)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(zone.x + 16, zone.y + 13);
+    context.lineTo(zone.x + 16, zone.y + zone.height - 19);
+    context.moveTo(zone.x + zone.width - 16, zone.y + 13);
+    context.lineTo(zone.x + zone.width - 16, zone.y + zone.height - 19);
+    context.stroke();
+
+    context.fillStyle = "#bad2c3";
+    context.font = "700 9px system-ui";
+    context.textAlign = "center";
+    context.fillText("COVER", zone.x + zone.width / 2, zone.y + zone.height - 5);
+  }
+}
+
 function rayEndBeforeObstacles(guard, angle) {
   const rayEnd = {
     x: guard.x + Math.cos(angle) * guardConfig.detectionRange,
@@ -535,30 +628,44 @@ function drawGuardBodies() {
 function drawPlayer() {
   context.beginPath();
   context.arc(player.x, player.y, player.radius + 7, 0, Math.PI * 2);
-  context.fillStyle = state.noiseIsLoud
-    ? "rgba(102, 214, 163, 0.15)"
-    : "rgba(213, 170, 114, 0.20)";
+  context.fillStyle = player.hidden
+    ? "rgba(102, 214, 163, 0.12)"
+    : state.noiseIsLoud
+      ? "rgba(102, 214, 163, 0.15)"
+      : "rgba(213, 170, 114, 0.20)";
   context.fill();
 
   context.beginPath();
   context.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
-  context.fillStyle =
-    state.detection >= 70 ? "#e56b73" : "#edf4f7";
+  context.fillStyle = player.hidden
+    ? "#354b43"
+    : state.detection >= 70
+      ? "#e56b73"
+      : "#edf4f7";
   context.fill();
-  context.strokeStyle = "#0b1017";
+  context.strokeStyle = player.hidden ? "#92c9a7" : "#0b1017";
   context.lineWidth = 4;
   context.stroke();
+
+  if (player.hidden) {
+    context.fillStyle = "#b9e8c8";
+    context.font = "800 10px system-ui";
+    context.textAlign = "center";
+    context.fillText("HIDDEN", player.x, player.y - player.radius - 12);
+  }
 }
 
 function draw() {
   drawGround();
   drawStartingPoint();
   drawExit();
+  drawHidingZones();
   drawGuardVision();
   drawObstacles();
   drawGuardBodies();
   drawPlayer();
   updateHud();
+  updateCoverUI();
 }
 
 function togglePause() {
@@ -573,6 +680,11 @@ function togglePause() {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (event.code === "KeyE") {
+    if (!event.repeat) toggleHiding();
+    return;
+  }
+
   if (
     [
       "ArrowLeft",

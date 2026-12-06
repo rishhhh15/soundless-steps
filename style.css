@@ -183,6 +183,39 @@ button {
   display: none;
 }
 
+.cover-status,
+.cover-prompt {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid #536a64;
+  border-radius: 999px;
+  color: #d7f1e2;
+  background: rgb(12 28 24 / 92%);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.cover-status {
+  top: 70px;
+  padding: 7px 12px;
+  color: #9ce0b6;
+}
+
+.cover-prompt {
+  bottom: 12px;
+  padding: 8px 14px;
+}
+
+.cover-status.hidden,
+.cover-prompt.hidden {
+  display: none;
+}
+
 .screen-card {
   width: min(520px, 100%);
   padding: clamp(20px, 5vw, 36px);

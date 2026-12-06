@@ -9,11 +9,14 @@ Open `index.html` directly in a modern browser. No installation or build step is
 ## Controls
 
 - Move: `W`, `A`, `S`, `D` or arrow keys.
+- Hide or leave cover: `E` while inside one of the marked dark cover zones.
 - Pause or resume: `P` or `Escape`.
 - Restart: use the Restart button.
 - Reach the cyan exit while background noise is masking your footsteps.
 - Moving during quiet moments fills the detection meter. Full detection ends the run.
 - Avoid the two patrolling guards' vision cones; walls and obstacles block their sight.
+- Use the three marked cover zones to hide. Guards keep patrolling but cannot detect
+  you while you are hidden; leaving cover inside a clear vision cone is dangerous.
 - Guards move at a steady patrol speed and turn at each patrol point. Guard speed,
   detection range and cone width can be adjusted in `game.js` under `guardConfig`.
 
