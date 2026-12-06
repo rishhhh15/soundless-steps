@@ -99,6 +99,7 @@ const levels = [
       { x: 525, y: 115, width: 42, height: 203 },
       { x: 660, y: 205, width: 42, height: 210 },
       { x: 760, y: 280, width: 40, height: 140 },
+      { x: 850, y: 235, width: 24, height: 220 },
     ],
     hidingZones: [
       { x: 130, y: 280, width: 72, height: 50 },
@@ -137,7 +138,11 @@ const levels = [
       },
       {
         label: "SCANNER",
-        patrolPoints: [{ x: 716, y: 250 }, { x: 744, y: 250 }],
+        patrolPoints: [
+          { x: 716, y: 250 },
+          { x: 730, y: 230 },
+          { x: 744, y: 250 },
+        ],
         speed: 48,
         radius: 11,
       },
@@ -158,6 +163,10 @@ const noiseCountdown = document.getElementById("noiseCountdown");
 const scoreIndicator = document.getElementById("scoreIndicator");
 const timerIndicator = document.getElementById("timerIndicator");
 const targetProgress = document.getElementById("targetProgress");
+const hud = document.querySelector(".hud");
+const objectiveIndicators = document.getElementById("objectiveIndicators");
+const keycardIndicator = document.getElementById("keycardIndicator");
+const relayIndicator = document.getElementById("relayIndicator");
 const audioButton = document.getElementById("audioButton");
 const detectionFill = document.getElementById("detectionFill");
 const detectionMeter = document.querySelector(".meter");
@@ -899,6 +908,7 @@ function updateDetection(deltaTime, isMoving) {
 function updateHud() {
   const levelNumber = state.levelIndex + 1;
   const displayedScore = Math.floor(runStats.stealthScore);
+  const hasObjectives = objectives.length > 0;
   const collectedObjectives = objectives.filter(
     (objective) => objective.collected,
   ).length;
@@ -915,8 +925,10 @@ function updateHud() {
     "aria-label",
     `Elapsed time ${timerIndicator.textContent}`,
   );
-  targetProgress.classList.toggle("hidden", objectives.length === 0);
-  if (objectives.length > 0) {
+  hud.classList.toggle("has-objectives", hasObjectives);
+  targetProgress.classList.toggle("hidden", !hasObjectives);
+  objectiveIndicators.classList.toggle("hidden", !hasObjectives);
+  if (hasObjectives) {
     targetProgress.textContent =
       `TARGETS ${collectedObjectives}/${objectives.length}`;
     targetProgress.setAttribute(
@@ -924,6 +936,14 @@ function updateHud() {
       `Objectives collected: ${collectedObjectives} of ${objectives.length}`,
     );
   }
+  updateObjectiveIndicator(
+    keycardIndicator,
+    objectives.find((objective) => objective.id === "keycard"),
+  );
+  updateObjectiveIndicator(
+    relayIndicator,
+    objectives.find((objective) => objective.id === "relay"),
+  );
   const phaseDuration = state.noiseIsLoud
     ? state.loudDuration
     : state.quietDuration;
@@ -954,6 +974,17 @@ function updateHud() {
   detectionMeter.setAttribute(
     "aria-valuetext",
     `${Math.round(state.detection)}% detection risk`,
+  );
+}
+
+function updateObjectiveIndicator(indicator, objective) {
+  const collected = Boolean(objective && objective.collected);
+  indicator.classList.toggle("collected", collected);
+  indicator.setAttribute(
+    "aria-label",
+    objective
+      ? `${objective.label}: ${collected ? "collected" : "not collected"}`
+      : "Objective inactive",
   );
 }
 

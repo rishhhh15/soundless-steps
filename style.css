@@ -119,6 +119,52 @@ button {
   display: none;
 }
 
+.hud.has-objectives {
+  height: auto;
+  min-height: 58px;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.objective-indicators {
+  display: flex;
+  flex: 0 0 100%;
+  justify-content: center;
+  gap: 16px;
+  padding-top: 2px;
+}
+
+.objective-indicators.hidden {
+  display: none;
+}
+
+.objective-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #aeb9c7;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.objective-indicator::before {
+  content: "[ ]";
+  color: #d5aa72;
+  font-size: 0.68rem;
+  line-height: 1;
+}
+
+.objective-indicator.collected {
+  color: #9ce0b6;
+}
+
+.objective-indicator.collected::before {
+  content: "[x]";
+  color: #66d6a3;
+}
+
 .hud-label {
   color: #aeb9c7;
   font-size: 0.78rem;
@@ -502,6 +548,12 @@ kbd {
     flex-basis: 100%;
     justify-content: center;
     gap: 14px;
+  }
+
+  .objective-indicators {
+    order: 4;
+    gap: 18px;
+    padding-top: 0;
   }
 
   .hud-panel {
