@@ -10,6 +10,7 @@ const MAX_ACTIVE_SOUND_EFFECTS = 8;
 const MASTER_AUDIO_VOLUME = 0.35;
 const PLAYER_COLLISION_STEP = 6;
 const MAX_SIMULATION_STEP = 0.05;
+const GUARD_VISION_SAMPLE_COUNT = 24;
 const MOVEMENT_KEYS = new Set([
   "ArrowLeft",
   "ArrowRight",
@@ -481,6 +482,20 @@ function loadLevel() {
   const level = levels[state.levelIndex];
   exit = { ...level.exit };
   obstacles.splice(0, obstacles.length, ...level.obstacles);
+  for (const patrol of level.patrols) {
+    if (!patrolRouteIsClear(patrol, 13)) {
+      throw new Error(
+        `Guard patrol in ${level.name} intersects an obstacle or map boundary.`,
+      );
+    }
+  }
+  for (const hazard of level.hazards) {
+    if (!patrolRouteIsClear(hazard.patrolPoints, hazard.radius)) {
+      throw new Error(
+        `${hazard.label} route in ${level.name} intersects an obstacle or map boundary.`,
+      );
+    }
+  }
   hidingZones.splice(0, hidingZones.length, ...level.hidingZones);
   objectives.splice(
     0,
@@ -636,6 +651,39 @@ function canPlayerOccupy(x, y) {
   );
 }
 
+function patrolRouteIsClear(points, radius) {
+  if (points.length < 2) return false;
+
+  let routeLength = 0;
+  for (let index = 0; index < points.length; index += 1) {
+    const start = points[index];
+    const end = points[(index + 1) % points.length];
+    const segmentLength = Math.hypot(end.x - start.x, end.y - start.y);
+    if (segmentLength === 0) return false;
+    routeLength += segmentLength;
+
+    const sampleCount = Math.ceil(segmentLength / PLAYER_COLLISION_STEP);
+    for (let sample = 0; sample <= sampleCount; sample += 1) {
+      const progress = sample / sampleCount;
+      const x = start.x + (end.x - start.x) * progress;
+      const y = start.y + (end.y - start.y) * progress;
+      if (
+        x - radius < 0 ||
+        x + radius > state.width ||
+        y - radius < 0 ||
+        y + radius > state.height ||
+        obstacles.some((obstacle) =>
+          circleIntersectsRectangle({ x, y, radius }, obstacle),
+        )
+      ) {
+        return false;
+      }
+    }
+  }
+
+  return routeLength > 0;
+}
+
 // Returns the first segment fraction that intersects a rectangle, or null.
 function segmentRectangleIntersection(start, end, rectangle) {
   let entry = 0;
@@ -701,11 +749,11 @@ function guardSeesPlayer(guard) {
   if (isPointInGuardVision(guard, player)) return true;
 
   // Check the player's edge too, so partial cover does not count as fully hidden.
-  for (let index = 0; index < 8; index += 1) {
-    const angle = (index / 8) * Math.PI * 2;
+  for (let index = 0; index < GUARD_VISION_SAMPLE_COUNT; index += 1) {
+    const angle = (index / GUARD_VISION_SAMPLE_COUNT) * Math.PI * 2;
     const target = {
-      x: player.x + Math.cos(angle) * player.radius * 0.85,
-      y: player.y + Math.sin(angle) * player.radius * 0.85,
+      x: player.x + Math.cos(angle) * player.radius,
+      y: player.y + Math.sin(angle) * player.radius,
     };
     if (isPointInGuardVision(guard, target)) return true;
   }
@@ -721,20 +769,36 @@ function updateGuards(deltaTime) {
 }
 
 function advancePatrol(entity, speed, deltaTime) {
-  const target = entity.patrolPoints[entity.patrolTarget];
-  const offsetX = target.x - entity.x;
-  const offsetY = target.y - entity.y;
-  const distance = Math.hypot(offsetX, offsetY);
-  const travelDistance = speed * deltaTime;
+  let remainingDistance = speed * deltaTime;
+  const patrolLength = entity.patrolPoints.reduce((length, point, index) => {
+    const nextPoint = entity.patrolPoints[
+      (index + 1) % entity.patrolPoints.length
+    ];
+    return length + Math.hypot(nextPoint.x - point.x, nextPoint.y - point.y);
+  }, 0);
+  if (patrolLength > 0 && remainingDistance >= patrolLength) {
+    remainingDistance %= patrolLength;
+  }
 
-  if (distance <= travelDistance) {
-    entity.x = target.x;
-    entity.y = target.y;
-    entity.patrolTarget =
-      (entity.patrolTarget + 1) % entity.patrolPoints.length;
-  } else {
-    entity.x += (offsetX / distance) * travelDistance;
-    entity.y += (offsetY / distance) * travelDistance;
+  let reachedPoints = 0;
+  while (remainingDistance > 0 && reachedPoints < entity.patrolPoints.length) {
+    const target = entity.patrolPoints[entity.patrolTarget];
+    const offsetX = target.x - entity.x;
+    const offsetY = target.y - entity.y;
+    const distance = Math.hypot(offsetX, offsetY);
+
+    if (distance <= remainingDistance) {
+      entity.x = target.x;
+      entity.y = target.y;
+      remainingDistance -= distance;
+      entity.patrolTarget =
+        (entity.patrolTarget + 1) % entity.patrolPoints.length;
+      reachedPoints += 1;
+    } else {
+      entity.x += (offsetX / distance) * remainingDistance;
+      entity.y += (offsetY / distance) * remainingDistance;
+      remainingDistance = 0;
+    }
   }
 
   const nextPoint = entity.patrolPoints[entity.patrolTarget];
