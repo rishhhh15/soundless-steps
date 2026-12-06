@@ -3,6 +3,8 @@
 const STARTING_STEALTH_SCORE = 1000;
 const QUIET_MOVEMENT_SCORE_PENALTY_PER_SECOND = 12;
 const GUARD_DETECTION_SCORE_PENALTY = 250;
+const HAZARD_COLLISION_SCORE_PENALTY = 80;
+const HAZARD_COLLISION_DETECTION = 24;
 const FOOTSTEP_INTERVAL = 0.38;
 const MAX_ACTIVE_SOUND_EFFECTS = 8;
 const MASTER_AUDIO_VOLUME = 0.35;
@@ -78,6 +80,8 @@ const levels = [
       { x: 785, y: 146, width: 80, height: 54 },
     ],
     patrols: [[{ x: 340, y: 175 }, { x: 405, y: 175 }]],
+    objectives: [],
+    hazards: [],
   },
   {
     name: "Echo Crossing",
@@ -106,11 +110,45 @@ const levels = [
       [{ x: 580, y: 100 }, { x: 640, y: 100 }],
       [{ x: 915, y: 460 }, { x: 915, y: 520 }],
     ],
+    objectives: [
+      {
+        id: "keycard",
+        label: "KEYCARD",
+        shape: "card",
+        x: 310,
+        y: 300,
+        radius: 14,
+      },
+      {
+        id: "relay",
+        label: "RELAY",
+        shape: "diamond",
+        x: 610,
+        y: 360,
+        radius: 14,
+      },
+    ],
+    hazards: [
+      {
+        label: "SWEEP",
+        patrolPoints: [{ x: 585, y: 165 }, { x: 635, y: 165 }],
+        speed: 42,
+        radius: 12,
+      },
+      {
+        label: "SCANNER",
+        patrolPoints: [{ x: 716, y: 250 }, { x: 744, y: 250 }],
+        speed: 48,
+        radius: 11,
+      },
+    ],
   },
 ];
 
 const obstacles = [];
 const hidingZones = [];
+const objectives = [];
+const hazards = [];
 const guardConfig = {};
 const guards = [];
 
@@ -118,6 +156,8 @@ const keys = new Set();
 const noiseStatus = document.getElementById("noiseStatus");
 const noiseCountdown = document.getElementById("noiseCountdown");
 const scoreIndicator = document.getElementById("scoreIndicator");
+const timerIndicator = document.getElementById("timerIndicator");
+const targetProgress = document.getElementById("targetProgress");
 const audioButton = document.getElementById("audioButton");
 const detectionFill = document.getElementById("detectionFill");
 const detectionMeter = document.querySelector(".meter");
@@ -353,6 +393,12 @@ function playCue(cue) {
       playTone(920, 640, 0.16, 0.055);
       playTone(620, 420, 0.16, 0.04, 0.12);
       break;
+    case "hazard-alert":
+      playTone(680, 460, 0.18, 0.045);
+      break;
+    case "target-collected":
+      playTone(520, 820, 0.16, 0.04);
+      break;
     case "game-over":
       playTone(300, 110, 0.4, 0.07);
       break;
@@ -415,6 +461,33 @@ function loadLevel() {
   exit = { ...level.exit };
   obstacles.splice(0, obstacles.length, ...level.obstacles);
   hidingZones.splice(0, hidingZones.length, ...level.hidingZones);
+  objectives.splice(
+    0,
+    objectives.length,
+    ...level.objectives.map((objective) => ({
+      ...objective,
+      collected: false,
+    })),
+  );
+  hazards.splice(
+    0,
+    hazards.length,
+    ...level.hazards.map((hazard) => {
+      const patrolPoints = hazard.patrolPoints.map((point) => ({ ...point }));
+      return {
+        ...hazard,
+        patrolPoints,
+        patrolTarget: 1,
+        x: patrolPoints[0].x,
+        y: patrolPoints[0].y,
+        angle: Math.atan2(
+          patrolPoints[1].y - patrolPoints[0].y,
+          patrolPoints[1].x - patrolPoints[0].x,
+        ),
+        playerWasTouching: false,
+      };
+    }),
+  );
   Object.assign(guardConfig, level.guardConfig);
   guards.splice(
     0,
@@ -454,6 +527,7 @@ function resetGame() {
   endScreen.classList.remove(
     "guard-caught",
     "risk-caught",
+    "hazard-caught",
     "success",
     "final-victory",
   );
@@ -605,25 +679,79 @@ function guardSeesPlayer(guard) {
 
 function updateGuards(deltaTime) {
   for (const guard of guards) {
-    const target = guard.patrolPoints[guard.patrolTarget];
-    const offsetX = target.x - guard.x;
-    const offsetY = target.y - guard.y;
-    const distance = Math.hypot(offsetX, offsetY);
-    const travelDistance = guardConfig.patrolSpeed * deltaTime;
-
-    if (distance <= travelDistance) {
-      guard.x = target.x;
-      guard.y = target.y;
-      guard.patrolTarget =
-        (guard.patrolTarget + 1) % guard.patrolPoints.length;
-    } else {
-      guard.x += (offsetX / distance) * travelDistance;
-      guard.y += (offsetY / distance) * travelDistance;
-    }
-
-    const nextPoint = guard.patrolPoints[guard.patrolTarget];
-    guard.angle = Math.atan2(nextPoint.y - guard.y, nextPoint.x - guard.x);
+    advancePatrol(guard, guardConfig.patrolSpeed, deltaTime);
     guard.seesPlayer = guardSeesPlayer(guard);
+  }
+}
+
+function advancePatrol(entity, speed, deltaTime) {
+  const target = entity.patrolPoints[entity.patrolTarget];
+  const offsetX = target.x - entity.x;
+  const offsetY = target.y - entity.y;
+  const distance = Math.hypot(offsetX, offsetY);
+  const travelDistance = speed * deltaTime;
+
+  if (distance <= travelDistance) {
+    entity.x = target.x;
+    entity.y = target.y;
+    entity.patrolTarget =
+      (entity.patrolTarget + 1) % entity.patrolPoints.length;
+  } else {
+    entity.x += (offsetX / distance) * travelDistance;
+    entity.y += (offsetY / distance) * travelDistance;
+  }
+
+  const nextPoint = entity.patrolPoints[entity.patrolTarget];
+  entity.angle = Math.atan2(nextPoint.y - entity.y, nextPoint.x - entity.x);
+}
+
+function updateObjectives() {
+  let collectedAny = false;
+  for (const objective of objectives) {
+    if (
+      !objective.collected &&
+      Math.hypot(player.x - objective.x, player.y - objective.y) <=
+        player.radius + objective.radius
+    ) {
+      objective.collected = true;
+      collectedAny = true;
+      playCue("target-collected");
+    }
+  }
+
+  if (collectedAny) updateHud();
+}
+
+function updateHazards(deltaTime) {
+  for (const hazard of hazards) {
+    advancePatrol(hazard, hazard.speed, deltaTime);
+
+    const touchingPlayer =
+      !player.hidden &&
+      Math.hypot(player.x - hazard.x, player.y - hazard.y) <=
+        player.radius + hazard.radius;
+    if (!touchingPlayer) {
+      hazard.playerWasTouching = false;
+      continue;
+    }
+    if (hazard.playerWasTouching) continue;
+
+    hazard.playerWasTouching = true;
+    state.detection = Math.min(
+      100,
+      state.detection + HAZARD_COLLISION_DETECTION,
+    );
+    state.riskWarningTimer = 0.55;
+    runStats.stealthScore = Math.max(
+      0,
+      runStats.stealthScore - HAZARD_COLLISION_SCORE_PENALTY,
+    );
+    playCue("hazard-alert");
+    updateHud();
+    if (state.detection >= 100) {
+      endGame(false, "hazard");
+      return;
+    }
   }
 }
 
@@ -771,6 +899,9 @@ function updateDetection(deltaTime, isMoving) {
 function updateHud() {
   const levelNumber = state.levelIndex + 1;
   const displayedScore = Math.floor(runStats.stealthScore);
+  const collectedObjectives = objectives.filter(
+    (objective) => objective.collected,
+  ).length;
   levelIndicator.textContent = `LEVEL ${levelNumber}`;
   levelIndicator.setAttribute(
     "aria-label",
@@ -779,6 +910,20 @@ function updateHud() {
   noiseStatus.textContent = state.noiseIsLoud ? "LOUD" : "QUIET";
   scoreIndicator.textContent = String(displayedScore);
   scoreIndicator.setAttribute("aria-label", `Stealth score ${displayedScore}`);
+  timerIndicator.textContent = formatElapsedTime(runStats.elapsedSeconds);
+  timerIndicator.setAttribute(
+    "aria-label",
+    `Elapsed time ${timerIndicator.textContent}`,
+  );
+  targetProgress.classList.toggle("hidden", objectives.length === 0);
+  if (objectives.length > 0) {
+    targetProgress.textContent =
+      `TARGETS ${collectedObjectives}/${objectives.length}`;
+    targetProgress.setAttribute(
+      "aria-label",
+      `Objectives collected: ${collectedObjectives} of ${objectives.length}`,
+    );
+  }
   const phaseDuration = state.noiseIsLoud
     ? state.loudDuration
     : state.quietDuration;
@@ -836,6 +981,7 @@ function updateVictoryStats() {
 }
 
 function playerReachedExit() {
+  if (objectives.some((objective) => !objective.collected)) return false;
   return (
     player.x + player.radius >= exit.x &&
     player.x - player.radius <= exit.x + exit.width &&
@@ -851,6 +997,7 @@ function endGame(won, reason = "risk") {
   endScreen.classList.remove(
     "guard-caught",
     "risk-caught",
+    "hazard-caught",
     "success",
     "final-victory",
   );
@@ -891,6 +1038,12 @@ function endGame(won, reason = "risk") {
       endMessage.textContent =
         "A guard saw you outside cover. Stay out of amber vision cones or hide.";
       endScreen.classList.add("guard-caught");
+    } else if (reason === "hazard") {
+      endEyebrow.textContent = "Moving hazard";
+      endTitle.textContent = "Scanner alert!";
+      endMessage.textContent =
+        "A moving scanner filled your detection meter. Time its sweep and choose a safe route.";
+      endScreen.classList.add("hazard-caught");
     } else {
       endEyebrow.textContent = "Detection maximum";
       endTitle.textContent = "Risk reached 100%.";
@@ -935,6 +1088,10 @@ function update(deltaTime) {
   const isMoving = movePlayer(deltaTime);
   updateFootsteps(deltaTime, isMoving);
   updateDetection(deltaTime, isMoving);
+  if (state.mode !== "playing") return;
+
+  updateObjectives();
+  updateHazards(deltaTime);
   if (state.mode !== "playing") return;
 
   updateGuards(deltaTime);
@@ -998,23 +1155,128 @@ function drawStartingPoint() {
 }
 
 function drawExit() {
-  context.fillStyle = "rgba(102, 214, 163, 0.18)";
+  const locked = objectives.some((objective) => !objective.collected);
+  context.fillStyle = locked
+    ? "rgba(213, 170, 114, 0.18)"
+    : "rgba(102, 214, 163, 0.18)";
   context.fillRect(
     exit.x - 8,
     exit.y - 8,
     exit.width + 16,
     exit.height + 16,
   );
-  context.fillStyle = "#66d6a3";
+  context.fillStyle = locked ? "#d5aa72" : "#66d6a3";
   context.fillRect(exit.x, exit.y, exit.width, exit.height);
-  context.fillStyle = "#091812";
+  context.fillStyle = locked ? "#2d1e10" : "#091812";
   context.font = "800 14px system-ui";
   context.textAlign = "center";
   context.fillText(
-    "EXIT",
+    locked ? "LOCKED" : "EXIT",
     exit.x + exit.width / 2,
     exit.y + exit.height / 2 + 5,
   );
+}
+
+function drawObjectives() {
+  for (const objective of objectives) {
+    context.save();
+    context.translate(objective.x, objective.y);
+
+    if (objective.collected) {
+      context.beginPath();
+      context.arc(0, 0, objective.radius, 0, Math.PI * 2);
+      context.fillStyle = "rgba(102, 214, 163, 0.22)";
+      context.fill();
+      context.strokeStyle = "#66d6a3";
+      context.lineWidth = 3;
+      context.beginPath();
+      context.moveTo(-6, 0);
+      context.lineTo(-1, 5);
+      context.lineTo(7, -6);
+      context.stroke();
+    } else if (objective.shape === "card") {
+      context.fillStyle = "#77c4e6";
+      context.strokeStyle = "#d9f3ff";
+      context.lineWidth = 2;
+      context.fillRect(-13, -9, 26, 18);
+      context.strokeRect(-13, -9, 26, 18);
+      context.fillStyle = "#183347";
+      context.fillRect(-8, -4, 6, 6);
+      context.fillRect(1, -3, 8, 2);
+      context.fillRect(1, 2, 6, 2);
+    } else {
+      context.rotate(Math.PI / 4);
+      context.fillStyle = "#d5aa72";
+      context.strokeStyle = "#ffe4b9";
+      context.lineWidth = 2;
+      context.fillRect(-10, -10, 20, 20);
+      context.strokeRect(-10, -10, 20, 20);
+      context.fillStyle = "#523a20";
+      context.fillRect(-4, -4, 8, 8);
+    }
+
+    context.restore();
+    context.fillStyle = objective.collected ? "#9ce0b6" : "#f4f6f8";
+    context.font = "800 9px system-ui";
+    context.textAlign = "center";
+    context.fillText(
+      objective.collected ? "SECURED" : objective.label,
+      objective.x,
+      objective.y + 27,
+    );
+  }
+}
+
+function drawHazardRoutes() {
+  for (const hazard of hazards) {
+    context.beginPath();
+    context.moveTo(hazard.patrolPoints[0].x, hazard.patrolPoints[0].y);
+    for (let index = 1; index < hazard.patrolPoints.length; index += 1) {
+      context.lineTo(hazard.patrolPoints[index].x, hazard.patrolPoints[index].y);
+    }
+    context.closePath();
+    context.strokeStyle = "rgba(229, 107, 115, 0.42)";
+    context.lineWidth = 2;
+    context.setLineDash([5, 6]);
+    context.stroke();
+    context.setLineDash([]);
+  }
+}
+
+function drawHazards() {
+  for (const hazard of hazards) {
+    context.save();
+    context.translate(hazard.x, hazard.y);
+    context.rotate(hazard.angle);
+
+    context.beginPath();
+    context.arc(0, 0, hazard.radius + 6, 0, Math.PI * 2);
+    context.fillStyle = "rgba(229, 107, 115, 0.18)";
+    context.fill();
+    context.fillStyle = "#e56b73";
+    context.fillRect(
+      -hazard.radius,
+      -hazard.radius,
+      hazard.radius * 2,
+      hazard.radius * 2,
+    );
+    context.strokeStyle = "#ffe0e2";
+    context.lineWidth = 2;
+    context.strokeRect(
+      -hazard.radius,
+      -hazard.radius,
+      hazard.radius * 2,
+      hazard.radius * 2,
+    );
+    context.fillStyle = "#411c22";
+    context.fillRect(1, -3, hazard.radius + 4, 6);
+
+    context.restore();
+    context.fillStyle = "#ffd1d5";
+    context.font = "800 8px system-ui";
+    context.textAlign = "center";
+    context.fillText(hazard.label, hazard.x, hazard.y - hazard.radius - 9);
+  }
 }
 
 function drawObstacles() {
@@ -1175,8 +1437,11 @@ function draw() {
   drawStartingPoint();
   drawExit();
   drawHidingZones();
+  drawHazardRoutes();
   drawGuardVision();
   drawObstacles();
+  drawObjectives();
+  drawHazards();
   drawGuardBodies();
   drawPlayer();
   updateHud();

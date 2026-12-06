@@ -23,6 +23,8 @@ Open `index.html` directly in a modern browser. No installation or build step is
   each continuous quiet-movement episode counts as one violation.
 - The final victory screen reports score, rating, active completion time, guard
   detections, quiet-movement violations, and levels completed. Paused time is excluded.
+- The HUD shows the active run timer; it stops while paused. Level 2 also shows
+  progress for both required objectives.
 - Ratings: 900–1000 **MASTER STEALTH**, 700–899 **EXPERT**, 400–699 **SURVIVOR**,
   and below 400 **DETECTED TOO OFTEN**.
 - A pulsing “Risk rising” cue appears while quiet movement raises detection. The meter
@@ -38,10 +40,13 @@ Open `index.html` directly in a modern browser. No installation or build step is
 
 ## Levels
 
-- **Level 1 — Quiet Entry:** a shorter route with fewer obstacles and one slower
+- **Level 1 — Quiet Entry:** a shorter route with static obstacles and one slower
   guard. Practice timing movement with LOUD periods, using cover, and avoiding sight.
-- **Level 2 — Echo Crossing:** a more complex route with seven obstacles and three
-  faster guards. Complete Level 1 and select **Continue to Level 2** to proceed.
+- **Level 2 — Echo Crossing:** a more complex route with seven obstacles, three
+  faster guards, and two objectives active together: a keycard and a relay. Collect
+  both to unlock the exit. Two scanners follow visible, predictable patrol tracks;
+  touching one while exposed raises detection and costs stealth points. Level 2's
+  targets and scanners reset when the level is retried.
 - Escape Level 2 unseen to finish the game. **Play again** after final victory and
   Restart begin a fresh run with all statistics reset; continuing from Level 1 to
   Level 2 and retrying a lost level preserve them.

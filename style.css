@@ -96,6 +96,29 @@ button {
   gap: 10px;
 }
 
+.run-panel {
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.timer-indicator,
+.target-progress {
+  color: #d7e4f0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.target-progress {
+  color: #9ce0b6;
+  letter-spacing: 0.04em;
+}
+
+.target-progress.hidden {
+  display: none;
+}
+
 .hud-label {
   color: #aeb9c7;
   font-size: 0.78rem;
@@ -270,6 +293,11 @@ button {
 
 .screen-overlay.risk-caught .screen-card {
   border-color: #d5aa72;
+}
+
+.screen-overlay.hazard-caught .screen-card {
+  border-color: #e56b73;
+  box-shadow: 0 0 0 4px rgb(229 107 115 / 18%), 0 18px 50px rgb(0 0 0 / 45%);
 }
 
 .screen-overlay.success .screen-card {
@@ -452,9 +480,28 @@ kbd {
   }
 
   .hud {
-    height: 52px;
+    height: auto;
+    min-height: 52px;
+    flex-wrap: wrap;
     gap: 8px;
     padding: 8px;
+  }
+
+  .noise-panel {
+    order: 1;
+    flex: 1;
+  }
+
+  .detection-panel {
+    order: 2;
+    flex: 1;
+  }
+
+  .run-panel {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: center;
+    gap: 14px;
   }
 
   .hud-panel {
@@ -475,6 +522,11 @@ kbd {
   }
 
   .score-indicator {
+    font-size: 0.66rem;
+  }
+
+  .timer-indicator,
+  .target-progress {
     font-size: 0.66rem;
   }
 
