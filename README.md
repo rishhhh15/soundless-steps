@@ -8,7 +8,11 @@ Open `index.html` directly in a modern browser. No installation or build step is
 
 ## Controls
 
-Gameplay controls will be added in a later implementation step.
+- Move: `W`, `A`, `S`, `D` or arrow keys.
+- Pause or resume: `P` or `Escape`.
+- Restart: use the Restart button.
+- Reach the cyan exit while background noise is masking your footsteps.
+- Moving during quiet moments fills the detection meter. Full detection ends the run.
 
 ## Project files
 

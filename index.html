@@ -10,15 +10,62 @@
     <main class="game-shell" aria-label="Soundless Steps game">
       <header class="game-header">
         <h1>Soundless Steps</h1>
+        <div class="game-actions" aria-label="Game controls">
+          <button id="pauseButton" type="button" aria-label="Pause game">Pause</button>
+          <button id="restartButton" type="button" aria-label="Restart game">Restart</button>
+        </div>
       </header>
-      <canvas
-        id="gameCanvas"
-        width="960"
-        height="540"
-        aria-label="Soundless Steps game area"
-      >
-        Your browser does not support HTML5 Canvas.
-      </canvas>
+
+      <section class="game-stage" aria-label="Game area">
+        <div class="hud" aria-live="polite">
+          <div class="hud-panel noise-panel">
+            <span class="hud-label">Background noise</span>
+            <strong id="noiseStatus" class="noise-status loud">LOUD</strong>
+          </div>
+          <div class="hud-panel detection-panel">
+            <span class="hud-label">Detection</span>
+            <div class="meter" role="progressbar" aria-label="Detection meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="detectionFill" class="meter-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <canvas
+          id="gameCanvas"
+          width="960"
+          height="540"
+          aria-label="Soundless Steps game area"
+        >
+          Your browser does not support HTML5 Canvas.
+        </canvas>
+
+        <div id="startScreen" class="screen-overlay">
+          <div class="screen-card">
+            <p class="eyebrow">G0338</p>
+            <h2>Reach the exit unseen.</h2>
+            <p>Move with the <strong>LOUD</strong> noise. Moving while it is <strong>QUIET</strong> raises detection.</p>
+            <p class="controls-copy">Use <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd> to move. Press <kbd>P</kbd> or <kbd>Esc</kbd> to pause.</p>
+            <button id="playButton" class="primary-button" type="button">Play</button>
+          </div>
+        </div>
+
+        <div id="pauseScreen" class="screen-overlay hidden">
+          <div class="screen-card compact">
+            <p class="eyebrow">Game paused</p>
+            <h2>Stay out of sight.</h2>
+            <button id="resumeButton" class="primary-button" type="button">Resume</button>
+          </div>
+        </div>
+
+        <div id="endScreen" class="screen-overlay hidden">
+          <div class="screen-card compact">
+            <p id="endEyebrow" class="eyebrow">Mission complete</p>
+            <h2 id="endTitle">You escaped.</h2>
+            <p id="endMessage">The exit is reached.</p>
+            <button id="playAgainButton" class="primary-button" type="button">Play again</button>
+          </div>
+        </div>
+      </section>
     </main>
     <script src="game.js"></script>
   </body>
