@@ -46,6 +46,31 @@ const obstacles = [
   { x: 705, y: 210, width: 42, height: 205 },
 ];
 
+const guardConfig = {
+  patrolSpeed: 54,
+  detectionRange: 185,
+  visionAngle: Math.PI / 2.5,
+};
+
+const guards = [
+  {
+    patrolPoints: [{ x: 340, y: 175 }, { x: 405, y: 175 }],
+    patrolTarget: 1,
+    x: 340,
+    y: 175,
+    angle: 0,
+    seesPlayer: false,
+  },
+  {
+    patrolPoints: [{ x: 625, y: 460 }, { x: 680, y: 460 }],
+    patrolTarget: 1,
+    x: 625,
+    y: 460,
+    angle: 0,
+    seesPlayer: false,
+  },
+];
+
 const keys = new Set();
 const noiseStatus = document.getElementById("noiseStatus");
 const noiseCountdown = document.getElementById("noiseCountdown");
@@ -67,12 +92,24 @@ function resetGame() {
   state.paused = false;
   state.mode = "playing";
   state.lastTime = performance.now();
+  resetGuards();
   keys.clear();
   pauseScreen.classList.add("hidden");
   endScreen.classList.add("hidden");
   startScreen.classList.add("hidden");
   document.getElementById("pauseButton").textContent = "Pause";
   updateHud();
+}
+
+function resetGuards() {
+  for (const guard of guards) {
+    const [start, next] = guard.patrolPoints;
+    guard.x = start.x;
+    guard.y = start.y;
+    guard.patrolTarget = 1;
+    guard.angle = Math.atan2(next.y - start.y, next.x - start.x);
+    guard.seesPlayer = false;
+  }
 }
 
 function updateNoise(deltaTime) {
@@ -105,6 +142,106 @@ function circleIntersectsRectangle(circle, rectangle) {
     distanceX * distanceX + distanceY * distanceY <
     circle.radius * circle.radius
   );
+}
+
+// Returns the first segment fraction that intersects a rectangle, or null.
+function segmentRectangleIntersection(start, end, rectangle) {
+  let entry = 0;
+  let exitFraction = 1;
+  const axes = [
+    {
+      start: start.x,
+      delta: end.x - start.x,
+      min: rectangle.x,
+      max: rectangle.x + rectangle.width,
+    },
+    {
+      start: start.y,
+      delta: end.y - start.y,
+      min: rectangle.y,
+      max: rectangle.y + rectangle.height,
+    },
+  ];
+
+  for (const axis of axes) {
+    if (axis.delta === 0) {
+      if (axis.start < axis.min || axis.start > axis.max) return null;
+      continue;
+    }
+
+    let near = (axis.min - axis.start) / axis.delta;
+    let far = (axis.max - axis.start) / axis.delta;
+    if (near > far) [near, far] = [far, near];
+    entry = Math.max(entry, near);
+    exitFraction = Math.min(exitFraction, far);
+    if (entry > exitFraction) return null;
+  }
+
+  return entry;
+}
+
+function isPointInGuardVision(guard, target) {
+  const offsetX = target.x - guard.x;
+  const offsetY = target.y - guard.y;
+  const distance = Math.hypot(offsetX, offsetY);
+  if (distance > guardConfig.detectionRange) return false;
+
+  const targetAngle = Math.atan2(offsetY, offsetX);
+  const angleDifference = Math.atan2(
+    Math.sin(targetAngle - guard.angle),
+    Math.cos(targetAngle - guard.angle),
+  );
+  if (Math.abs(angleDifference) > guardConfig.visionAngle / 2) return false;
+
+  const guardPosition = { x: guard.x, y: guard.y };
+  return !obstacles.some((obstacle) => {
+    const intersection = segmentRectangleIntersection(
+      guardPosition,
+      target,
+      obstacle,
+    );
+    return intersection !== null && intersection < 1;
+  });
+}
+
+function guardSeesPlayer(guard) {
+  if (isPointInGuardVision(guard, player)) return true;
+
+  // Check the player's edge too, so partial cover does not count as fully hidden.
+  for (let index = 0; index < 8; index += 1) {
+    const angle = (index / 8) * Math.PI * 2;
+    const target = {
+      x: player.x + Math.cos(angle) * player.radius * 0.85,
+      y: player.y + Math.sin(angle) * player.radius * 0.85,
+    };
+    if (isPointInGuardVision(guard, target)) return true;
+  }
+
+  return false;
+}
+
+function updateGuards(deltaTime) {
+  for (const guard of guards) {
+    const target = guard.patrolPoints[guard.patrolTarget];
+    const offsetX = target.x - guard.x;
+    const offsetY = target.y - guard.y;
+    const distance = Math.hypot(offsetX, offsetY);
+    const travelDistance = guardConfig.patrolSpeed * deltaTime;
+
+    if (distance <= travelDistance) {
+      guard.x = target.x;
+      guard.y = target.y;
+      guard.patrolTarget =
+        (guard.patrolTarget + 1) % guard.patrolPoints.length;
+    } else {
+      guard.x += (offsetX / distance) * travelDistance;
+      guard.y += (offsetY / distance) * travelDistance;
+    }
+
+    const nextPoint = guard.patrolPoints[guard.patrolTarget];
+    guard.angle = Math.atan2(nextPoint.y - guard.y, nextPoint.x - guard.x);
+    guard.seesPlayer = guardSeesPlayer(guard);
+  }
 }
 
 function movePlayer(deltaTime) {
@@ -218,7 +355,7 @@ function endGame(won) {
   endTitle.textContent = won ? "You escaped." : "You were caught.";
   endMessage.textContent = won
     ? "The exit was reached before detection peaked."
-    : "Move during LOUD moments to stay below the detection meter.";
+    : "A guard spotted you or detection peaked. Use cover and move during LOUD moments.";
   endScreen.classList.remove("hidden");
 }
 
@@ -228,6 +365,16 @@ function update(deltaTime) {
   updateNoise(deltaTime);
   const isMoving = movePlayer(deltaTime);
   updateDetection(deltaTime, isMoving);
+  if (state.mode !== "playing") return;
+
+  updateGuards(deltaTime);
+  if (guards.some((guard) => guard.seesPlayer)) {
+    state.detection = 100;
+    updateHud();
+    endGame(false);
+    return;
+  }
+
   if (playerReachedExit()) endGame(true);
 }
 
@@ -307,6 +454,84 @@ function drawObstacles() {
   }
 }
 
+function rayEndBeforeObstacles(guard, angle) {
+  const rayEnd = {
+    x: guard.x + Math.cos(angle) * guardConfig.detectionRange,
+    y: guard.y + Math.sin(angle) * guardConfig.detectionRange,
+  };
+  let nearestIntersection = 1;
+
+  for (const obstacle of obstacles) {
+    const intersection = segmentRectangleIntersection(
+      guard,
+      rayEnd,
+      obstacle,
+    );
+    if (intersection !== null && intersection < nearestIntersection) {
+      nearestIntersection = intersection;
+    }
+  }
+
+  return {
+    x: guard.x + (rayEnd.x - guard.x) * nearestIntersection,
+    y: guard.y + (rayEnd.y - guard.y) * nearestIntersection,
+  };
+}
+
+function drawGuardVision() {
+  const rayCount = 44;
+  const halfAngle = guardConfig.visionAngle / 2;
+
+  for (const guard of guards) {
+    const coneStart = guard.angle - halfAngle;
+    const coneStep = guardConfig.visionAngle / rayCount;
+    context.beginPath();
+    context.moveTo(guard.x, guard.y);
+
+    for (let index = 0; index <= rayCount; index += 1) {
+      const rayAngle = coneStart + coneStep * index;
+      const endpoint = rayEndBeforeObstacles(guard, rayAngle);
+      context.lineTo(endpoint.x, endpoint.y);
+    }
+
+    context.closePath();
+    context.fillStyle = guard.seesPlayer
+      ? "rgba(229, 107, 115, 0.28)"
+      : "rgba(238, 190, 103, 0.17)";
+    context.fill();
+    context.strokeStyle = guard.seesPlayer
+      ? "rgba(229, 107, 115, 0.7)"
+      : "rgba(238, 190, 103, 0.42)";
+    context.lineWidth = 1;
+    context.stroke();
+  }
+}
+
+function drawGuardBodies() {
+  for (const guard of guards) {
+    context.beginPath();
+    context.arc(guard.x, guard.y, 13, 0, Math.PI * 2);
+    context.fillStyle = guard.seesPlayer ? "#e56b73" : "#f0bf68";
+    context.fill();
+    context.strokeStyle = "#18202b";
+    context.lineWidth = 4;
+    context.stroke();
+
+    context.beginPath();
+    context.moveTo(
+      guard.x + Math.cos(guard.angle) * 5,
+      guard.y + Math.sin(guard.angle) * 5,
+    );
+    context.lineTo(
+      guard.x + Math.cos(guard.angle) * 19,
+      guard.y + Math.sin(guard.angle) * 19,
+    );
+    context.strokeStyle = "#18202b";
+    context.lineWidth = 4;
+    context.stroke();
+  }
+}
+
 function drawPlayer() {
   context.beginPath();
   context.arc(player.x, player.y, player.radius + 7, 0, Math.PI * 2);
@@ -329,7 +554,9 @@ function draw() {
   drawGround();
   drawStartingPoint();
   drawExit();
+  drawGuardVision();
   drawObstacles();
+  drawGuardBodies();
   drawPlayer();
   updateHud();
 }

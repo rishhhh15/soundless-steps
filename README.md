@@ -13,6 +13,9 @@ Open `index.html` directly in a modern browser. No installation or build step is
 - Restart: use the Restart button.
 - Reach the cyan exit while background noise is masking your footsteps.
 - Moving during quiet moments fills the detection meter. Full detection ends the run.
+- Avoid the two patrolling guards' vision cones; walls and obstacles block their sight.
+- Guards move at a steady patrol speed and turn at each patrol point. Guard speed,
+  detection range and cone width can be adjusted in `game.js` under `guardConfig`.
 
 ## Project files
 
