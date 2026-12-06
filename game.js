@@ -12,6 +12,7 @@ const state = {
   height: canvas.height,
   mode: "start",
   paused: false,
+  levelIndex: 0,
   detection: 0,
   noisePhaseElapsed: 0,
   noiseIsLoud: true,
@@ -32,52 +33,70 @@ const player = {
 
 const startingPoint = { x: 94, y: 270, radius: 28 };
 
-const exit = {
+let exit = {
   x: 840,
   y: 234,
   width: 58,
   height: 72,
 };
 
-const obstacles = [
-  { x: 250, y: 95, width: 40, height: 210 },
-  { x: 250, y: 355, width: 40, height: 90 },
-  { x: 430, y: 95, width: 165, height: 38 },
-  { x: 555, y: 95, width: 40, height: 235 },
-  { x: 430, y: 390, width: 165, height: 38 },
-  { x: 705, y: 210, width: 42, height: 205 },
-];
-
-const hidingZones = [
-  { x: 130, y: 304, width: 80, height: 54 },
-  { x: 320, y: 313, width: 80, height: 54 },
-  { x: 785, y: 146, width: 80, height: 54 },
-];
-
-const guardConfig = {
-  patrolSpeed: 54,
-  detectionRange: 185,
-  visionAngle: Math.PI / 2.5,
-};
-
-const guards = [
+const levels = [
   {
-    patrolPoints: [{ x: 340, y: 175 }, { x: 405, y: 175 }],
-    patrolTarget: 1,
-    x: 340,
-    y: 175,
-    angle: 0,
-    seesPlayer: false,
+    name: "Quiet Entry",
+    exit: { x: 840, y: 234, width: 58, height: 72 },
+    guardConfig: {
+      patrolSpeed: 36,
+      detectionRange: 145,
+      visionAngle: Math.PI / 2.5,
+    },
+    obstacles: [
+      { x: 250, y: 95, width: 40, height: 210 },
+      { x: 250, y: 355, width: 40, height: 90 },
+      { x: 430, y: 95, width: 165, height: 38 },
+      { x: 555, y: 95, width: 40, height: 235 },
+      { x: 705, y: 210, width: 42, height: 205 },
+    ],
+    hidingZones: [
+      { x: 130, y: 304, width: 80, height: 54 },
+      { x: 320, y: 313, width: 80, height: 54 },
+      { x: 785, y: 146, width: 80, height: 54 },
+    ],
+    patrols: [[{ x: 340, y: 175 }, { x: 405, y: 175 }]],
   },
   {
-    patrolPoints: [{ x: 625, y: 460 }, { x: 680, y: 460 }],
-    patrolTarget: 1,
-    x: 625,
-    y: 460,
-    angle: 0,
-    seesPlayer: false,
+    name: "Echo Crossing",
+    exit: { x: 850, y: 145, width: 58, height: 72 },
+    guardConfig: {
+      patrolSpeed: 60,
+      detectionRange: 205,
+      visionAngle: Math.PI / 2.25,
+    },
+    obstacles: [
+      { x: 220, y: 75, width: 42, height: 190 },
+      { x: 220, y: 340, width: 42, height: 145 },
+      { x: 355, y: 80, width: 175, height: 38 },
+      { x: 355, y: 420, width: 175, height: 38 },
+      { x: 525, y: 115, width: 42, height: 203 },
+      { x: 660, y: 205, width: 42, height: 210 },
+      { x: 760, y: 280, width: 40, height: 140 },
+    ],
+    hidingZones: [
+      { x: 130, y: 280, width: 72, height: 50 },
+      { x: 420, y: 350, width: 74, height: 52 },
+      { x: 575, y: 435, width: 75, height: 52 },
+    ],
+    patrols: [
+      [{ x: 300, y: 155 }, { x: 365, y: 155 }],
+      [{ x: 580, y: 100 }, { x: 640, y: 100 }],
+      [{ x: 915, y: 460 }, { x: 915, y: 520 }],
+    ],
   },
 ];
+
+const obstacles = [];
+const hidingZones = [];
+const guardConfig = {};
+const guards = [];
 
 const keys = new Set();
 const noiseStatus = document.getElementById("noiseStatus");
@@ -91,11 +110,38 @@ const endScreen = document.getElementById("endScreen");
 const endEyebrow = document.getElementById("endEyebrow");
 const endTitle = document.getElementById("endTitle");
 const endMessage = document.getElementById("endMessage");
+const levelIndicator = document.getElementById("levelIndicator");
+const continueButton = document.getElementById("continueButton");
+const playAgainButton = document.getElementById("playAgainButton");
 const coverStatus = document.getElementById("coverStatus");
 const coverPrompt = document.getElementById("coverPrompt");
 let coverUiState = null;
 
+function loadLevel() {
+  const level = levels[state.levelIndex];
+  exit = { ...level.exit };
+  obstacles.splice(0, obstacles.length, ...level.obstacles);
+  hidingZones.splice(0, hidingZones.length, ...level.hidingZones);
+  Object.assign(guardConfig, level.guardConfig);
+  guards.splice(
+    0,
+    guards.length,
+    ...level.patrols.map((points) => ({
+      patrolPoints: points.map((point) => ({ ...point })),
+      patrolTarget: 1,
+      x: points[0].x,
+      y: points[0].y,
+      angle: Math.atan2(
+        points[1].y - points[0].y,
+        points[1].x - points[0].x,
+      ),
+      seesPlayer: false,
+    })),
+  );
+}
+
 function resetGame() {
+  loadLevel();
   player.x = startingPoint.x;
   player.y = startingPoint.y;
   player.hidden = false;
@@ -111,10 +157,17 @@ function resetGame() {
   pauseScreen.classList.add("hidden");
   endScreen.classList.add("hidden");
   endScreen.classList.remove("guard-caught", "risk-caught", "success");
+  document.getElementById("continueButton").classList.add("hidden");
+  playAgainButton.classList.add("hidden");
   startScreen.classList.add("hidden");
   document.getElementById("pauseButton").textContent = "Pause";
   updateHud();
   updateCoverUI();
+}
+
+function startNewRun() {
+  state.levelIndex = 0;
+  resetGame();
 }
 
 function resetGuards() {
@@ -385,6 +438,12 @@ function updateDetection(deltaTime, isMoving) {
 }
 
 function updateHud() {
+  const levelNumber = state.levelIndex + 1;
+  levelIndicator.textContent = `LEVEL ${levelNumber}`;
+  levelIndicator.setAttribute(
+    "aria-label",
+    `Current level ${levelNumber}: ${levels[state.levelIndex].name}`,
+  );
   noiseStatus.textContent = state.noiseIsLoud ? "LOUD" : "QUIET";
   const phaseDuration = state.noiseIsLoud
     ? state.loudDuration
@@ -431,31 +490,70 @@ function playerReachedExit() {
 function endGame(won, reason = "risk") {
   if (state.mode !== "playing") return;
 
-  state.mode = won ? "won" : "lost";
   keys.clear();
   endScreen.classList.remove("guard-caught", "risk-caught", "success");
 
-  if (won) {
-    endEyebrow.textContent = "Success · Exit reached unseen";
-    endTitle.textContent = "You escaped unseen!";
+  if (won && state.levelIndex < levels.length - 1) {
+    state.mode = "level-complete";
+    endEyebrow.textContent = `Level ${state.levelIndex + 1} complete`;
+    endTitle.textContent = `Next: Level ${state.levelIndex + 2}`;
     endMessage.textContent =
-      "You reached the exit without being caught. Well played.";
+      "You reached the exit unseen. Continue when you're ready for a harder route and more guards.";
     endScreen.classList.add("success");
-  } else if (reason === "guard") {
-    endEyebrow.textContent = "Guard alert";
-    endTitle.textContent = "You were spotted!";
+    playAgainButton.classList.add("hidden");
+    continueButton.classList.remove("hidden");
+  } else if (won) {
+    state.mode = "won";
+    endEyebrow.textContent = "Success · Exit reached unseen";
+    endTitle.textContent = "Final victory!";
     endMessage.textContent =
-      "A guard saw you outside cover. Stay out of amber vision cones or hide.";
-    endScreen.classList.add("guard-caught");
+      "You escaped both levels without being caught. Well played.";
+    endScreen.classList.add("success");
+    playAgainButton.textContent = "Play again";
+    playAgainButton.classList.remove("hidden");
+    continueButton.classList.add("hidden");
   } else {
-    endEyebrow.textContent = "Detection maximum";
-    endTitle.textContent = "Risk reached 100%.";
-    endMessage.textContent =
-      "You made too much noise. Stop during QUIET moments and move during LOUD ones.";
-    endScreen.classList.add("risk-caught");
+    state.mode = "lost";
+    if (reason === "guard") {
+      endEyebrow.textContent = "Guard alert";
+      endTitle.textContent = "You were spotted!";
+      endMessage.textContent =
+        "A guard saw you outside cover. Stay out of amber vision cones or hide.";
+      endScreen.classList.add("guard-caught");
+    } else {
+      endEyebrow.textContent = "Detection maximum";
+      endTitle.textContent = "Risk reached 100%.";
+      endMessage.textContent =
+        "You made too much noise. Stop during QUIET moments and move during LOUD ones.";
+      endScreen.classList.add("risk-caught");
+    }
+
+    playAgainButton.textContent = `Retry Level ${state.levelIndex + 1}`;
+    playAgainButton.classList.remove("hidden");
+    continueButton.classList.add("hidden");
   }
 
   endScreen.classList.remove("hidden");
+}
+
+function continueToNextLevel() {
+  if (
+    state.mode !== "level-complete" ||
+    state.levelIndex >= levels.length - 1
+  ) {
+    return;
+  }
+
+  state.levelIndex += 1;
+  resetGame();
+}
+
+function replayFromEnd() {
+  if (state.mode === "won") {
+    startNewRun();
+  } else {
+    resetGame();
+  }
 }
 
 function update(deltaTime) {
@@ -758,9 +856,8 @@ window.addEventListener("blur", () => {
 });
 
 document.getElementById("playButton").addEventListener("click", resetGame);
-document
-  .getElementById("playAgainButton")
-  .addEventListener("click", resetGame);
+playAgainButton.addEventListener("click", replayFromEnd);
+continueButton.addEventListener("click", continueToNextLevel);
 document
   .getElementById("restartButton")
   .addEventListener("click", resetGame);
@@ -791,6 +888,8 @@ function gameLoop(timestamp) {
   requestFrame(gameLoop);
 }
 
+loadLevel();
+resetGuards();
 updateHud();
 draw();
 requestFrame(gameLoop);

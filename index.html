@@ -19,6 +19,7 @@
       <section class="game-stage" aria-label="Game area">
         <div class="hud" aria-live="polite">
           <div class="hud-panel noise-panel">
+            <strong id="levelIndicator" class="level-indicator" aria-label="Current level 1">LEVEL 1</strong>
             <span class="hud-label">Background noise</span>
             <strong id="noiseStatus" class="noise-status loud">LOUD</strong>
             <span id="noiseCountdown" class="noise-countdown" aria-hidden="true"></span>
@@ -64,6 +65,7 @@
             <p id="endEyebrow" class="eyebrow">Mission complete</p>
             <h2 id="endTitle">You escaped.</h2>
             <p id="endMessage">The exit is reached.</p>
+            <button id="continueButton" class="primary-button hidden" type="button">Continue to Level 2</button>
             <button id="playAgainButton" class="primary-button" type="button">Play again</button>
           </div>
         </div>

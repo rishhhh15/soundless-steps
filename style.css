@@ -100,6 +100,17 @@ button {
   letter-spacing: 0.08em;
 }
 
+.level-indicator {
+  padding: 6px 8px;
+  border: 1px solid #536178;
+  border-radius: 5px;
+  color: #c9d7e8;
+  background: #202b3a;
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
 .noise-status {
   min-width: 68px;
   padding: 7px 9px;
@@ -325,6 +336,10 @@ kbd {
   font-weight: 800;
 }
 
+.primary-button.hidden {
+  display: none;
+}
+
 @media (max-width: 600px) {
   body {
     padding: 8px;
@@ -362,6 +377,11 @@ kbd {
   }
 
   .noise-countdown {
+    display: none;
+  }
+
+  .level-indicator {
+    padding: 5px 6px;
     font-size: 0.62rem;
   }
 
