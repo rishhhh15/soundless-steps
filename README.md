@@ -11,6 +11,9 @@ Open `index.html` directly in a modern browser. No installation or build step is
 - Move: `W`, `A`, `S`, `D` or arrow keys.
 - Hide or leave cover: `E` while inside one of the marked dark cover zones.
 - Pause or resume: `P` or `Escape`.
+- Toggle generated ambience and effects: use the **Sound On/Sound Off** button.
+  Audio starts after the first interaction; the mute choice remains through level
+  transitions and run restarts.
 - Restart the run: use the Restart button. This returns to Level 1 and resets the run statistics.
 - After a loss, Retry Level restarts the current level while retaining run statistics.
 - Reach the cyan exit while background noise masks your footsteps.
@@ -30,6 +33,8 @@ Open `index.html` directly in a modern browser. No installation or build step is
   you while you are hidden; leaving cover inside a clear vision cone is dangerous.
 - Guards move at a steady patrol speed and turn at each patrol point. Guard speed,
   detection range and cone width can be adjusted in `game.js` under `guardConfig`.
+- Original Web Audio ambience, masked/quiet footsteps, cover cues, warnings, and
+  game-state sounds are generated in `game.js`; no audio downloads are required.
 
 ## Levels
 

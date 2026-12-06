@@ -433,15 +433,22 @@ kbd {
 
   .game-header {
     min-height: 56px;
+    gap: 8px;
   }
 
   .game-header h1 {
-    font-size: 1.1rem;
+    font-size: 1rem;
+  }
+
+  .game-actions {
+    gap: 4px;
   }
 
   .game-actions button {
-    min-width: 58px;
-    padding: 7px 8px;
+    min-width: 0;
+    padding: 6px;
+    font-size: 0.7rem;
+    white-space: nowrap;
   }
 
   .hud {
