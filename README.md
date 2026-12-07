@@ -54,8 +54,10 @@ Open `index.html` directly in a modern browser. No installation or build step is
   and two objectives active together: a keycard and a relay. Its guards are faster and
   see farther than Level 1's guard, while keeping the same cone width. Collect both
   objectives to unlock the exit.
-  Two scanners follow visible, predictable patrol tracks at 38 and 43 px/s; one follows
-  a triangular sweep. Touching a scanner while exposed raises detection and costs
+  A moving sweep and scanner follow visible, predictable patrol tracks at 38 and
+  43 px/s; the scanner follows a triangular sweep, pausing briefly at its turns.
+  Guards have distinct pacing and pause briefly at route endpoints. A nearby scanner
+  displays a proximity warning; touching one while exposed raises detection and costs
   stealth points. Use the right-side wall for cover from the third guard's sightline.
   Level 2's targets and scanners reset when the level is retried.
 - Escape Level 2 unseen to finish the game. **Play again** after final victory and

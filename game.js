@@ -7,6 +7,8 @@ const GUARD_DETECTION_SCORE_PENALTY = 250;
 const QUIET_GUARD_VISION_MULTIPLIER = 1.2;
 const GUARD_TURN_RATE = Math.PI * 2.5;
 const GUARD_PATROL_EASE_FACTOR = 0.9;
+const SCANNER_TURN_RATE = Math.PI * 4;
+const SCANNER_WARNING_DISTANCE = 42;
 const HAZARD_COLLISION_SCORE_PENALTY = 80;
 const HAZARD_COLLISION_DETECTION = 24;
 const FOOTSTEP_INTERVAL = 0.38;
@@ -50,6 +52,7 @@ const state = {
   riskWarningTimer: 0,
   hazardWarningTimer: 0,
   lastHazardLabel: "",
+  scannerProximityActive: false,
   objectiveNoticeText: "",
   objectiveNoticeTimer: 0,
   lastGuardDetectionWasQuietMovement: false,
@@ -135,6 +138,11 @@ const levels = [
       [{ x: 580, y: 100 }, { x: 640, y: 100 }],
       [{ x: 915, y: 460 }, { x: 915, y: 520 }],
     ],
+    guardPatrolProfiles: [
+      { speedMultiplier: 1, endpointPause: 0.5 },
+      { speedMultiplier: 1.12, endpointPause: 0.35 },
+      { speedMultiplier: 0.92, endpointPause: 0.7 },
+    ],
     objectives: [
       {
         id: "keycard",
@@ -171,6 +179,7 @@ const levels = [
         ],
         speed: 43,
         radius: 11,
+        turnPause: 0.18,
       },
     ],
   },
@@ -596,6 +605,10 @@ function loadLevel() {
         ...hazard,
         patrolPoints,
         patrolTarget: 1,
+        patrolSegmentProgress: 0,
+        patrolPauseRemaining: 0,
+        playerNear: false,
+        isTurning: false,
         x: patrolPoints[0].x,
         y: patrolPoints[0].y,
         angle: Math.atan2(
@@ -610,18 +623,26 @@ function loadLevel() {
   guards.splice(
     0,
     guards.length,
-    ...level.patrols.map((points) => ({
-      patrolPoints: points.map((point) => ({ ...point })),
-      patrolTarget: 1,
-      patrolPhase: 0,
-      x: points[0].x,
-      y: points[0].y,
-      angle: Math.atan2(
-        points[1].y - points[0].y,
-        points[1].x - points[0].x,
-      ),
-      seesPlayer: false,
-    })),
+    ...level.patrols.map((points, index) => {
+      const profile = level.guardPatrolProfiles
+        ? level.guardPatrolProfiles[index]
+        : null;
+      return {
+        patrolPoints: points.map((point) => ({ ...point })),
+        patrolTarget: 1,
+        patrolPhase: 0,
+        patrolSpeedMultiplier: profile ? profile.speedMultiplier : 1,
+        patrolEndpointPause: profile ? profile.endpointPause : 0,
+        patrolPauseRemaining: 0,
+        x: points[0].x,
+        y: points[0].y,
+        angle: Math.atan2(
+          points[1].y - points[0].y,
+          points[1].x - points[0].x,
+        ),
+        seesPlayer: false,
+      };
+    }),
   );
 }
 
@@ -640,6 +661,7 @@ function resetGame() {
   state.riskWarningTimer = 0;
   state.hazardWarningTimer = 0;
   state.lastHazardLabel = "";
+  state.scannerProximityActive = false;
   state.objectiveNoticeText = "";
   state.objectiveNoticeTimer = 0;
   state.lastGuardDetectionWasQuietMovement = false;
@@ -692,6 +714,7 @@ function resetGuards() {
     guard.y = start.y;
     guard.patrolTarget = 1;
     guard.patrolPhase = 0;
+    guard.patrolPauseRemaining = 0;
     guard.angle = Math.atan2(next.y - start.y, next.x - start.x);
     guard.seesPlayer = false;
   }
@@ -918,11 +941,63 @@ function advancePatrol(entity, speed, deltaTime) {
   entity.angle = Math.atan2(nextPoint.y - entity.y, nextPoint.x - entity.x);
 }
 
+function advanceScannerPatrol(scanner, deltaTime) {
+  const points = scanner.patrolPoints;
+  if (points.length < 2) return;
+
+  if (scanner.patrolPauseRemaining > 0) {
+    scanner.patrolPauseRemaining = Math.max(
+      0,
+      scanner.patrolPauseRemaining - deltaTime,
+    );
+    scanner.isTurning = true;
+  } else {
+    const targetIndex = scanner.patrolTarget;
+    const startIndex = (targetIndex + points.length - 1) % points.length;
+    const start = points[startIndex];
+    const target = points[targetIndex];
+    const segmentLength = Math.hypot(
+      target.x - start.x,
+      target.y - start.y,
+    );
+    if (segmentLength === 0) return;
+
+    const nextProgress =
+      scanner.patrolSegmentProgress + (scanner.speed * deltaTime) / segmentLength;
+    if (nextProgress >= 1) {
+      scanner.x = target.x;
+      scanner.y = target.y;
+      scanner.patrolTarget = (targetIndex + 1) % points.length;
+      scanner.patrolSegmentProgress = 0;
+      scanner.patrolPauseRemaining = scanner.turnPause || 0;
+    } else {
+      scanner.patrolSegmentProgress = nextProgress;
+      const progress =
+        nextProgress * nextProgress * (3 - 2 * nextProgress);
+      scanner.x = start.x + (target.x - start.x) * progress;
+      scanner.y = start.y + (target.y - start.y) * progress;
+    }
+    scanner.isTurning = scanner.patrolPauseRemaining > 0;
+  }
+
+  const nextTarget = points[scanner.patrolTarget];
+  const targetAngle = Math.atan2(
+    nextTarget.y - scanner.y,
+    nextTarget.x - scanner.x,
+  );
+  scanner.angle = rotateAngleTowards(
+    scanner.angle,
+    targetAngle,
+    SCANNER_TURN_RATE * deltaTime,
+  );
+}
+
 function advanceGuardPatrol(guard, speed, deltaTime) {
   const points = guard.patrolPoints;
+  const patrolSpeed = speed * (guard.patrolSpeedMultiplier || 1);
   if (points.length !== 2) {
     const previousAngle = guard.angle;
-    advancePatrol(guard, speed, deltaTime);
+    advancePatrol(guard, patrolSpeed, deltaTime);
     guard.angle = rotateAngleTowards(
       previousAngle,
       guard.angle,
@@ -937,10 +1012,25 @@ function advanceGuardPatrol(guard, speed, deltaTime) {
   const routeLength = Math.hypot(offsetX, offsetY);
   if (routeLength === 0) return;
 
-  guard.patrolPhase = (
-    guard.patrolPhase +
-    (speed * deltaTime * GUARD_PATROL_EASE_FACTOR) / routeLength
-  ) % 2;
+  if (guard.patrolPauseRemaining > 0) {
+    guard.patrolPauseRemaining = Math.max(
+      0,
+      guard.patrolPauseRemaining - deltaTime,
+    );
+  } else {
+    const nextPhase = guard.patrolPhase +
+      (patrolSpeed * deltaTime * GUARD_PATROL_EASE_FACTOR) / routeLength;
+    if (guard.patrolPhase < 1 && nextPhase >= 1) {
+      guard.patrolPhase = 1;
+      guard.patrolPauseRemaining = guard.patrolEndpointPause || 0;
+    } else if (guard.patrolPhase >= 1 && nextPhase >= 2) {
+      guard.patrolPhase = 0;
+      guard.patrolPauseRemaining = guard.patrolEndpointPause || 0;
+    } else {
+      guard.patrolPhase = nextPhase % 2;
+    }
+  }
+
   const movingForward = guard.patrolPhase < 1;
   const legProgress = movingForward
     ? guard.patrolPhase
@@ -952,6 +1042,7 @@ function advanceGuardPatrol(guard, speed, deltaTime) {
   guard.x = start.x + offsetX * progress;
   guard.y = start.y + offsetY * progress;
   guard.patrolTarget = movingForward ? 1 : 0;
+  guard.isPausing = guard.patrolPauseRemaining > 0;
 
   const direction = movingForward ? 1 : -1;
   const targetAngle = Math.atan2(offsetY * direction, offsetX * direction);
@@ -992,13 +1083,25 @@ function updateObjectives() {
 }
 
 function updateHazards(deltaTime) {
+  const wasScannerProximityActive = state.scannerProximityActive;
+  state.scannerProximityActive = false;
   for (const hazard of hazards) {
-    advancePatrol(hazard, hazard.speed, deltaTime);
+    if (hazard.kind === "scanner") {
+      advanceScannerPatrol(hazard, deltaTime);
+    } else {
+      advancePatrol(hazard, hazard.speed, deltaTime);
+    }
+
+    const distance = Math.hypot(player.x - hazard.x, player.y - hazard.y);
+    hazard.playerNear =
+      hazard.kind === "scanner" &&
+      !player.hidden &&
+      distance <=
+        player.radius + hazard.radius + SCANNER_WARNING_DISTANCE;
+    if (hazard.playerNear) state.scannerProximityActive = true;
 
     const touchingPlayer =
-      !player.hidden &&
-      Math.hypot(player.x - hazard.x, player.y - hazard.y) <=
-        player.radius + hazard.radius;
+      !player.hidden && distance <= player.radius + hazard.radius;
     if (!touchingPlayer) {
       hazard.playerWasTouching = false;
       continue;
@@ -1010,8 +1113,8 @@ function updateHazards(deltaTime) {
       100,
       state.detection + HAZARD_COLLISION_DETECTION,
     );
-    state.riskWarningTimer = 0.9;
-    state.hazardWarningTimer = 0.9;
+    state.riskWarningTimer = 1.2;
+    state.hazardWarningTimer = 1.2;
     state.lastHazardLabel = hazard.label;
     runStats.stealthScore = Math.max(
       0,
@@ -1023,6 +1126,9 @@ function updateHazards(deltaTime) {
       endGame(false, "hazard");
       return;
     }
+  }
+  if (state.scannerProximityActive !== wasScannerProximityActive) {
+    updateHud();
   }
 }
 
@@ -1227,12 +1333,15 @@ function updateHud() {
       ? "CAUTION"
       : "LOW";
 
-  riskWarning.textContent =
-    state.hazardWarningTimer > 0
-      ? `${state.lastHazardLabel || "HAZARD"} HIT`
-      : runStats.quietMovementActive
-        ? "QUIET = RISK"
-        : "RISK RISING";
+  if (state.hazardWarningTimer > 0) {
+    riskWarning.textContent = `${state.lastHazardLabel || "HAZARD"} HIT`;
+  } else if (state.scannerProximityActive) {
+    riskWarning.textContent = "SCANNER NEAR";
+  } else if (runStats.quietMovementActive) {
+    riskWarning.textContent = "QUIET = RISK";
+  } else {
+    riskWarning.textContent = "RISK RISING";
+  }
   noiseStatus.className = `noise-status ${state.noiseIsLoud ? "loud" : "quiet"}${warning ? " warning" : ""}`;
   noiseCountdown.textContent = warning
     ? `NEXT: ${state.noiseIsLoud ? "QUIET" : "LOUD"} · ${timeRemaining.toFixed(1)}s`
@@ -1248,7 +1357,14 @@ function updateHud() {
   detectionPanel.dataset.riskLabel =
     `${riskLabel} ${Math.round(state.detection)}%`;
   detectionPanel.classList.toggle("danger", state.detection >= 70);
-  if (state.mode === "playing" && state.riskWarningTimer > 0) {
+  riskWarning.classList.toggle(
+    "scanner-near",
+    state.scannerProximityActive && state.hazardWarningTimer <= 0,
+  );
+  if (
+    state.mode === "playing" &&
+    (state.riskWarningTimer > 0 || state.scannerProximityActive)
+  ) {
     riskWarning.classList.remove("hidden");
   } else {
     riskWarning.classList.add("hidden");
@@ -1411,6 +1527,7 @@ function update(deltaTime) {
   if (state.mode !== "playing" || state.paused) return;
 
   runStats.elapsedSeconds += deltaTime;
+  const hazardWarningWasActive = state.hazardWarningTimer > 0;
   state.hazardWarningTimer = Math.max(
     0,
     state.hazardWarningTimer - deltaTime,
@@ -1429,6 +1546,9 @@ function update(deltaTime) {
   updateObjectives();
   updateHazards(deltaTime);
   if (state.mode !== "playing") return;
+  if (hazardWarningWasActive && state.hazardWarningTimer === 0) {
+    updateHud();
+  }
 
   updateGuards(deltaTime);
   if (guards.some((guard) => guard.seesPlayer)) {
@@ -1699,6 +1819,17 @@ function drawBidirectionalRouteArrows(points, color) {
   }
 }
 
+function drawLoopRouteArrows(points, color) {
+  for (let index = 0; index < points.length; index += 1) {
+    drawPatrolArrow(
+      points[index],
+      points[(index + 1) % points.length],
+      0.5,
+      color,
+    );
+  }
+}
+
 function drawHazardRoutes() {
   for (const hazard of hazards) {
     const isScanner = hazard.kind === "scanner";
@@ -1709,6 +1840,7 @@ function drawHazardRoutes() {
     for (let index = 1; index < hazard.patrolPoints.length; index += 1) {
       context.lineTo(hazard.patrolPoints[index].x, hazard.patrolPoints[index].y);
     }
+    if (isScanner) context.closePath();
     context.strokeStyle = isScanner
       ? "rgba(203, 121, 222, 0.18)"
       : "rgba(240, 163, 95, 0.18)";
@@ -1719,7 +1851,11 @@ function drawHazardRoutes() {
     context.setLineDash([8, 5]);
     context.stroke();
     context.setLineDash([]);
-    drawBidirectionalRouteArrows(hazard.patrolPoints, routeColor);
+    if (isScanner) {
+      drawLoopRouteArrows(hazard.patrolPoints, routeColor);
+    } else {
+      drawBidirectionalRouteArrows(hazard.patrolPoints, routeColor);
+    }
 
     for (const point of hazard.patrolPoints) {
       context.beginPath();
@@ -1796,6 +1932,7 @@ function drawGuardPatrolRoutes() {
 function drawHazards() {
   for (const hazard of hazards) {
     const isScanner = hazard.kind === "scanner";
+    const isTurning = isScanner && hazard.isTurning;
     const accent = isScanner ? "#d984ec" : "#f0a35f";
     const highlight = isScanner ? "#f5d2ff" : "#fff0d6";
     const ringFill = isScanner
@@ -1822,6 +1959,24 @@ function drawHazards() {
     context.setLineDash([5, 4]);
     context.stroke();
     context.setLineDash([]);
+
+    if (isScanner) {
+      context.beginPath();
+      context.arc(
+        hazard.x,
+        hazard.y,
+        hazard.radius + player.radius + SCANNER_WARNING_DISTANCE,
+        0,
+        Math.PI * 2,
+      );
+      context.strokeStyle = hazard.playerNear
+        ? "rgba(245, 210, 255, 0.72)"
+        : "rgba(217, 132, 236, 0.2)";
+      context.lineWidth = hazard.playerNear ? 2 : 1;
+      context.setLineDash(hazard.playerNear ? [4, 3] : [8, 8]);
+      context.stroke();
+      context.setLineDash([]);
+    }
 
     context.save();
     context.translate(hazard.x, hazard.y);
@@ -1860,7 +2015,7 @@ function drawHazards() {
     context.fillStyle = isScanner ? "#3d2146" : "#4a3019";
     if (isScanner) {
       context.beginPath();
-      context.arc(0, 0, 3.5, 0, Math.PI * 2);
+      context.arc(0, 0, isTurning ? 5 : 3.5, 0, Math.PI * 2);
       context.fill();
       context.strokeStyle = highlight;
       context.lineWidth = 1.5;

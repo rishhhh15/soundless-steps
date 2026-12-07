@@ -437,6 +437,12 @@ button {
   display: none;
 }
 
+.risk-warning.scanner-near {
+  color: #fae9ff;
+  background: rgb(78 42 94 / 96%);
+  box-shadow: 0 0 8px rgb(211 155 233 / 55%);
+}
+
 @keyframes risk-pulse {
   to {
     filter: brightness(1.35);
