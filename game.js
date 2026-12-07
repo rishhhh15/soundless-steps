@@ -1080,7 +1080,9 @@ function updateHud() {
     "aria-label",
     `Current level ${levelNumber}: ${levels[state.levelIndex].name}`,
   );
-  noiseStatus.textContent = state.noiseIsLoud ? "LOUD · GO" : "QUIET · WAIT";
+  noiseStatus.textContent = state.noiseIsLoud
+    ? "LOUD · MOVE"
+    : "QUIET · STOP/HIDE";
   noiseStatus.setAttribute(
     "aria-label",
     state.noiseIsLoud
@@ -1128,6 +1130,16 @@ function updateHud() {
   const timeRemaining = phaseDuration - state.noisePhaseElapsed;
   const warning = state.mode === "playing" &&
     timeRemaining <= state.noiseWarningDuration;
+  const riskLevel = state.detection >= 70
+    ? "high"
+    : state.detection >= 40
+      ? "caution"
+      : "low";
+  const riskLabel = riskLevel === "high"
+    ? "HIGH"
+    : riskLevel === "caution"
+      ? "CAUTION"
+      : "LOW";
 
   riskWarning.textContent =
     state.scannerWarningTimer > 0
@@ -1146,6 +1158,9 @@ function updateHud() {
       : state.detection >= 40
         ? "#d5aa72"
         : "#66d6a3";
+  detectionPanel.dataset.riskLevel = riskLevel;
+  detectionPanel.dataset.riskLabel =
+    `${riskLabel} ${Math.round(state.detection)}%`;
   detectionPanel.classList.toggle("danger", state.detection >= 70);
   if (state.mode === "playing" && state.riskWarningTimer > 0) {
     riskWarning.classList.remove("hidden");
@@ -1682,7 +1697,7 @@ function drawObstacles() {
     context.shadowColor = "rgba(0, 0, 0, 0.42)";
     context.shadowBlur = 8;
     context.shadowOffsetY = 3;
-    context.fillStyle = "#3b485d";
+    context.fillStyle = "#3d4d63";
     context.fillRect(
       obstacle.x,
       obstacle.y,
@@ -1691,17 +1706,43 @@ function drawObstacles() {
     );
     context.shadowBlur = 0;
     context.shadowOffsetY = 0;
-    context.strokeStyle = "#78879e";
-    context.lineWidth = 1.5;
+    context.strokeStyle = "#a3b4ca";
+    context.lineWidth = 2;
     context.strokeRect(
       obstacle.x + 0.75,
       obstacle.y + 0.75,
       obstacle.width - 1.5,
       obstacle.height - 1.5,
     );
-    context.fillStyle = "#71819a";
+    context.save();
+    context.beginPath();
+    context.rect(
+      obstacle.x + 2,
+      obstacle.y + 2,
+      obstacle.width - 4,
+      obstacle.height - 4,
+    );
+    context.clip();
+    context.strokeStyle = "rgba(210, 224, 240, 0.12)";
+    context.lineWidth = 1;
+    for (
+      let offset = -obstacle.height;
+      offset < obstacle.width;
+      offset += 22
+    ) {
+      context.beginPath();
+      context.moveTo(obstacle.x + offset, obstacle.y + obstacle.height);
+      context.lineTo(
+        obstacle.x + offset + obstacle.height,
+        obstacle.y,
+      );
+      context.stroke();
+    }
+    context.restore();
+
+    context.fillStyle = "#91a6c0";
     context.fillRect(obstacle.x, obstacle.y, obstacle.width, 6);
-    context.fillStyle = "rgba(20, 29, 42, 0.48)";
+    context.fillStyle = "rgba(15, 23, 35, 0.5)";
     context.fillRect(
       obstacle.x + 5,
       obstacle.y + 11,
@@ -1721,7 +1762,7 @@ function drawHidingZones() {
     context.fillRect(zone.x, zone.y, zone.width, zone.height);
     context.shadowBlur = 0;
     context.strokeStyle = "#9ce0b6";
-    context.lineWidth = 2.5;
+    context.lineWidth = 3;
     context.setLineDash([5, 4]);
     context.strokeRect(zone.x + 1, zone.y + 1, zone.width - 2, zone.height - 2);
     context.setLineDash([]);
@@ -1741,9 +1782,9 @@ function drawHidingZones() {
     context.stroke();
 
     context.fillStyle = "#e2ffea";
-    context.font = "800 10px system-ui";
+    context.font = "900 10px system-ui";
     context.textAlign = "center";
-    context.fillText("COVER", zone.x + zone.width / 2, zone.y + zone.height - 5);
+    context.fillText("E · HIDE", zone.x + zone.width / 2, zone.y + zone.height - 5);
     context.restore();
   }
 }
@@ -1790,13 +1831,13 @@ function drawGuardVision() {
 
     context.closePath();
     context.fillStyle = guard.seesPlayer
-      ? "rgba(229, 107, 115, 0.4)"
-      : "rgba(238, 190, 103, 0.24)";
+      ? "rgba(229, 107, 115, 0.44)"
+      : "rgba(238, 190, 103, 0.3)";
     context.fill();
     context.strokeStyle = guard.seesPlayer
       ? "rgba(255, 151, 158, 0.94)"
-      : "rgba(255, 211, 135, 0.72)";
-    context.lineWidth = 1.5;
+      : "rgba(255, 211, 135, 0.86)";
+    context.lineWidth = 2;
     context.stroke();
   }
 }
@@ -1807,7 +1848,7 @@ function drawGuardBodies() {
     const pulse = (Math.sin(runStats.elapsedSeconds * 3) + 1) / 2;
     const guardColor = guard.seesPlayer ? "#e56b73" : "#f0bf68";
     context.beginPath();
-    context.arc(guard.x, guard.y, 19 + pulse * 2, 0, Math.PI * 2);
+    context.arc(guard.x, guard.y, 21 + pulse * 2, 0, Math.PI * 2);
     context.fillStyle = guard.seesPlayer
       ? "rgba(229, 107, 115, 0.13)"
       : "rgba(240, 191, 104, 0.1)";
@@ -1819,7 +1860,7 @@ function drawGuardBodies() {
     context.stroke();
 
     context.beginPath();
-    context.arc(guard.x, guard.y, 13, 0, Math.PI * 2);
+    context.arc(guard.x, guard.y, 15, 0, Math.PI * 2);
     context.shadowColor = guardColor;
     context.shadowBlur = 9;
     context.fillStyle = guardColor;
@@ -1834,12 +1875,12 @@ function drawGuardBodies() {
 
     context.beginPath();
     context.moveTo(
-      guard.x + Math.cos(guard.angle) * 5,
-      guard.y + Math.sin(guard.angle) * 5,
+      guard.x + Math.cos(guard.angle) * 6,
+      guard.y + Math.sin(guard.angle) * 6,
     );
     context.lineTo(
-      guard.x + Math.cos(guard.angle) * 19,
-      guard.y + Math.sin(guard.angle) * 19,
+      guard.x + Math.cos(guard.angle) * 21,
+      guard.y + Math.sin(guard.angle) * 21,
     );
     context.strokeStyle = "#18202b";
     context.lineWidth = 5;
@@ -1848,13 +1889,13 @@ function drawGuardBodies() {
     context.lineWidth = 1.5;
     context.stroke();
 
-    context.font = "800 8px system-ui";
+    context.font = "900 9px system-ui";
     context.textAlign = "center";
     const labelWidth = context.measureText("GUARD").width + 8;
     context.fillStyle = "rgba(20, 23, 30, 0.88)";
-    context.fillRect(guard.x - labelWidth / 2, guard.y - 31, labelWidth, 12);
+    context.fillRect(guard.x - labelWidth / 2, guard.y - 35, labelWidth, 14);
     context.fillStyle = guard.seesPlayer ? "#ffc2c6" : "#ffe5b5";
-    context.fillText("GUARD", guard.x, guard.y - 22);
+    context.fillText("GUARD", guard.x, guard.y - 25);
     context.restore();
   }
 }
@@ -1926,6 +1967,32 @@ function drawPlayer() {
   context.restore();
 }
 
+function drawLevelOneTip() {
+  if (state.levelIndex !== 0 || state.mode !== "playing" || state.paused) {
+    return;
+  }
+
+  const isLoud = state.noiseIsLoud;
+  const message = isLoud
+    ? "LEVEL 1 TIP · LOUD = MOVE"
+    : "LEVEL 1 TIP · QUIET = STOP OR HIDE";
+  const color = isLoud ? "#9ce0b6" : "#ffe4b9";
+  context.save();
+  context.font = "800 12px system-ui";
+  context.textAlign = "left";
+  const width = context.measureText(message).width + 20;
+  context.fillStyle = isLoud
+    ? "rgba(12, 35, 27, 0.94)"
+    : "rgba(48, 34, 19, 0.94)";
+  context.fillRect(12, 12, width, 28);
+  context.strokeStyle = color;
+  context.lineWidth = 1.5;
+  context.strokeRect(12.75, 12.75, width - 1.5, 26.5);
+  context.fillStyle = color;
+  context.fillText(message, 22, 31);
+  context.restore();
+}
+
 function draw() {
   drawGround();
   drawStartingPoint();
@@ -1939,6 +2006,7 @@ function draw() {
   drawHazards();
   drawGuardBodies();
   drawPlayer();
+  drawLevelOneTip();
   updateHud();
   updateCoverUI();
 }

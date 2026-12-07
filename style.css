@@ -238,18 +238,36 @@ button {
     transform 180ms ease;
 }
 
+.noise-status::before {
+  display: inline-block;
+  margin-right: 5px;
+  font-size: 0.76em;
+}
+
 .noise-status.loud {
   color: #092319;
-  background: #66d6a3;
-  border-color: #b6f3d4;
-  box-shadow: 0 0 12px rgb(102 214 163 / 32%);
+  background: #75e2af;
+  border-color: #d0ffe5;
+  box-shadow:
+    inset 0 0 0 1px rgb(9 35 25 / 16%),
+    0 0 14px rgb(102 214 163 / 42%);
+}
+
+.noise-status.loud::before {
+  content: ">>";
 }
 
 .noise-status.quiet {
-  color: #2d1e10;
-  background: #d5aa72;
-  border-color: #ffe4b9;
-  box-shadow: 0 0 12px rgb(213 170 114 / 28%);
+  color: #241608;
+  background: #e4b978;
+  border-color: #fff0d3;
+  box-shadow:
+    inset 0 0 0 1px rgb(45 30 16 / 16%),
+    0 0 14px rgb(213 170 114 / 38%);
+}
+
+.noise-status.quiet::before {
+  content: "||";
 }
 
 .noise-status.warning {
@@ -290,6 +308,44 @@ button {
   flex: 1;
   max-width: 320px;
   justify-content: flex-end;
+}
+
+.detection-panel .meter {
+  flex: 1;
+  min-width: 64px;
+}
+
+.detection-panel::after {
+  content: attr(data-risk-label);
+  min-width: 54px;
+  padding: 4px 6px;
+  border: 1px solid rgb(102 214 163 / 65%);
+  border-radius: 999px;
+  color: #9ce0b6;
+  background: rgb(28 69 49 / 55%);
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.035em;
+  text-align: center;
+  white-space: nowrap;
+  transition:
+    color 180ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.detection-panel[data-risk-level="caution"]::after {
+  border-color: rgb(213 170 114 / 75%);
+  color: #ffe4b9;
+  background: rgb(81 54 28 / 72%);
+}
+
+.detection-panel[data-risk-level="high"]::after {
+  border-color: #ff9aa1;
+  color: #ffe5e7;
+  background: rgb(106 29 38 / 82%);
+  box-shadow: 0 0 10px rgb(229 107 115 / 36%);
 }
 
 .detection-panel .meter {
@@ -661,10 +717,21 @@ kbd {
 
   .detection-panel {
     max-width: 180px;
+    gap: 4px;
   }
 
-  .meter {
+  .detection-panel .meter {
     width: 100px;
+    min-width: 58px;
+  }
+
+  .detection-panel::after {
+    content: attr(data-risk-level);
+    min-width: 36px;
+    padding: 3px 4px;
+    font-size: 0.52rem;
+    letter-spacing: 0.015em;
+    text-transform: uppercase;
   }
 
   .screen-overlay {
