@@ -1243,12 +1243,12 @@ function updateHazards(deltaTime) {
       0,
       runStats.stealthScore - HAZARD_COLLISION_SCORE_PENALTY,
     );
-    playCue("hazard-alert");
     updateHud();
     if (state.detection >= 100) {
       endGame(false, "hazard");
       return;
     }
+    playCue("hazard-alert");
   }
   if (state.scannerProximityActive !== wasScannerProximityActive) {
     updateHud();
@@ -1642,6 +1642,8 @@ function endGame(won, reason = "risk") {
     state.mode = "lost";
     const defeatDelay =
       reason === "guard" ? 0.32 : reason === "hazard" ? 0.2 : 0.12;
+    if (reason === "guard") playCue("guard-alert");
+    if (reason === "hazard") playCue("hazard-alert");
     playCue("game-over", defeatDelay);
     stopAmbience();
     if (reason === "guard") {
@@ -1721,7 +1723,6 @@ function update(deltaTime) {
 
   updateGuards(deltaTime);
   if (guards.some((guard) => guard.seesPlayer)) {
-    playCue("guard-alert");
     state.lastGuardDetectionWasQuietMovement =
       state.playerIsMoving && !state.noiseIsLoud;
     runStats.detections += 1;
