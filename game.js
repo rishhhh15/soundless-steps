@@ -185,7 +185,8 @@ const levels = [
         ],
         speed: 43,
         radius: 11,
-        turnPause: 0.18,
+        turnPause: 0.3,
+        warningDistance: 150,
       },
     ],
   },
@@ -1159,11 +1160,13 @@ function updateHazards(deltaTime) {
     }
 
     const distance = Math.hypot(player.x - hazard.x, player.y - hazard.y);
+    const warningDistance =
+      hazard.warningDistance || SCANNER_WARNING_DISTANCE;
     hazard.playerNear =
       hazard.kind === "scanner" &&
       !player.hidden &&
       distance <=
-        player.radius + hazard.radius + SCANNER_WARNING_DISTANCE;
+        player.radius + hazard.radius + warningDistance;
     if (hazard.playerNear) state.scannerProximityActive = true;
 
     const touchingPlayer =
@@ -2080,11 +2083,13 @@ function drawHazards() {
     context.setLineDash([]);
 
     if (isScanner) {
+      const warningDistance =
+        hazard.warningDistance || SCANNER_WARNING_DISTANCE;
       context.beginPath();
       context.arc(
         hazard.x,
         hazard.y,
-        hazard.radius + player.radius + SCANNER_WARNING_DISTANCE,
+        hazard.radius + player.radius + warningDistance,
         0,
         Math.PI * 2,
       );
@@ -2484,10 +2489,10 @@ function draw() {
   drawGuardVision();
   drawGuardPatrolRoutes();
   drawObstacles();
-  drawObjectives();
-  drawObjectiveNotice();
   drawHazards();
   drawGuardBodies();
+  drawObjectives();
+  drawObjectiveNotice();
   drawPlayer();
   drawLevelOneTip();
   updateHud();
