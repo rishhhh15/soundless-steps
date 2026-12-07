@@ -148,23 +148,38 @@ button {
   font-weight: 900;
   letter-spacing: 0.03em;
   white-space: nowrap;
+  transition:
+    color 240ms ease,
+    background-color 240ms ease,
+    border-color 240ms ease,
+    box-shadow 240ms ease;
 }
 
 .exit-status.unlocked {
   border-color: rgb(102 214 163 / 70%);
   color: #9ce0b6;
   background: rgb(28 69 49 / 55%);
+  box-shadow: 0 0 12px rgb(102 214 163 / 18%);
 }
 
 .objective-indicator {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  padding: 4px 7px;
+  border: 1px solid #39485a;
+  border-radius: 999px;
   color: #aeb9c7;
+  background: rgb(21 29 40 / 78%);
   font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   white-space: nowrap;
+  transition:
+    color 220ms ease,
+    background-color 220ms ease,
+    border-color 220ms ease,
+    box-shadow 220ms ease;
 }
 
 .objective-indicator::before {
@@ -172,10 +187,14 @@ button {
   color: #d5aa72;
   font-size: 0.68rem;
   line-height: 1;
+  transition: color 220ms ease;
 }
 
 .objective-indicator.collected {
   color: #9ce0b6;
+  border-color: rgb(102 214 163 / 70%);
+  background: rgb(28 69 49 / 55%);
+  box-shadow: 0 0 10px rgb(102 214 163 / 15%);
 }
 
 .objective-indicator.collected::before {
@@ -204,22 +223,33 @@ button {
 .noise-status {
   min-width: 0;
   padding: 7px 8px;
+  border: 1px solid transparent;
   border-radius: 999px;
   font-size: 0.68rem;
   font-weight: 900;
   text-align: center;
   letter-spacing: 0.08em;
   white-space: nowrap;
+  transition:
+    color 260ms ease,
+    background-color 260ms ease,
+    border-color 260ms ease,
+    box-shadow 260ms ease,
+    transform 180ms ease;
 }
 
 .noise-status.loud {
   color: #092319;
   background: #66d6a3;
+  border-color: #b6f3d4;
+  box-shadow: 0 0 12px rgb(102 214 163 / 32%);
 }
 
 .noise-status.quiet {
   color: #2d1e10;
   background: #d5aa72;
+  border-color: #ffe4b9;
+  box-shadow: 0 0 12px rgb(213 170 114 / 28%);
 }
 
 .noise-status.warning {
@@ -260,6 +290,15 @@ button {
   flex: 1;
   max-width: 320px;
   justify-content: flex-end;
+}
+
+.detection-panel .meter {
+  transition: border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.detection-panel.danger .meter {
+  border-color: #ff9aa1;
+  box-shadow: 0 0 10px rgb(229 107 115 / 36%);
 }
 
 .meter {
