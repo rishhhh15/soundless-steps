@@ -4,6 +4,9 @@ const STARTING_STEALTH_SCORE = 1000;
 const QUIET_MOVEMENT_SCORE_PENALTY_PER_SECOND = 12;
 const QUIET_MOVEMENT_DETECTION_PER_SECOND = 20;
 const GUARD_DETECTION_SCORE_PENALTY = 250;
+const QUIET_GUARD_VISION_MULTIPLIER = 1.2;
+const GUARD_TURN_RATE = Math.PI * 2.5;
+const GUARD_PATROL_EASE_FACTOR = 0.9;
 const HAZARD_COLLISION_SCORE_PENALTY = 80;
 const HAZARD_COLLISION_DETECTION = 24;
 const FOOTSTEP_INTERVAL = 0.38;
@@ -49,6 +52,7 @@ const state = {
   lastHazardLabel: "",
   objectiveNoticeText: "",
   objectiveNoticeTimer: 0,
+  lastGuardDetectionWasQuietMovement: false,
   lastTime: 0,
 };
 
@@ -609,6 +613,7 @@ function loadLevel() {
     ...level.patrols.map((points) => ({
       patrolPoints: points.map((point) => ({ ...point })),
       patrolTarget: 1,
+      patrolPhase: 0,
       x: points[0].x,
       y: points[0].y,
       angle: Math.atan2(
@@ -637,6 +642,7 @@ function resetGame() {
   state.lastHazardLabel = "";
   state.objectiveNoticeText = "";
   state.objectiveNoticeTimer = 0;
+  state.lastGuardDetectionWasQuietMovement = false;
   state.paused = false;
   state.playerIsMoving = false;
   state.mode = "playing";
@@ -685,6 +691,7 @@ function resetGuards() {
     guard.x = start.x;
     guard.y = start.y;
     guard.patrolTarget = 1;
+    guard.patrolPhase = 0;
     guard.angle = Math.atan2(next.y - start.y, next.x - start.x);
     guard.seesPlayer = false;
   }
@@ -815,7 +822,7 @@ function isPointInGuardVision(guard, target) {
   const offsetX = target.x - guard.x;
   const offsetY = target.y - guard.y;
   const distance = Math.hypot(offsetX, offsetY);
-  if (distance > guardConfig.detectionRange) return false;
+  if (distance > getGuardVisionRange()) return false;
 
   const targetAngle = Math.atan2(offsetY, offsetX);
   const angleDifference = Math.atan2(
@@ -854,9 +861,24 @@ function guardSeesPlayer(guard) {
 
 function updateGuards(deltaTime) {
   for (const guard of guards) {
-    advancePatrol(guard, guardConfig.patrolSpeed, deltaTime);
+    advanceGuardPatrol(guard, guardConfig.patrolSpeed, deltaTime);
     guard.seesPlayer = guardSeesPlayer(guard);
   }
+}
+
+function getGuardVisionRange() {
+  const quietMovement = state.playerIsMoving && !state.noiseIsLoud;
+  return guardConfig.detectionRange *
+    (quietMovement ? QUIET_GUARD_VISION_MULTIPLIER : 1);
+}
+
+function rotateAngleTowards(current, target, maxDelta) {
+  const difference = Math.atan2(
+    Math.sin(target - current),
+    Math.cos(target - current),
+  );
+  if (Math.abs(difference) <= maxDelta) return target;
+  return current + Math.sign(difference) * maxDelta;
 }
 
 function advancePatrol(entity, speed, deltaTime) {
@@ -894,6 +916,50 @@ function advancePatrol(entity, speed, deltaTime) {
 
   const nextPoint = entity.patrolPoints[entity.patrolTarget];
   entity.angle = Math.atan2(nextPoint.y - entity.y, nextPoint.x - entity.x);
+}
+
+function advanceGuardPatrol(guard, speed, deltaTime) {
+  const points = guard.patrolPoints;
+  if (points.length !== 2) {
+    const previousAngle = guard.angle;
+    advancePatrol(guard, speed, deltaTime);
+    guard.angle = rotateAngleTowards(
+      previousAngle,
+      guard.angle,
+      GUARD_TURN_RATE * deltaTime,
+    );
+    return;
+  }
+
+  const [start, end] = points;
+  const offsetX = end.x - start.x;
+  const offsetY = end.y - start.y;
+  const routeLength = Math.hypot(offsetX, offsetY);
+  if (routeLength === 0) return;
+
+  guard.patrolPhase = (
+    guard.patrolPhase +
+    (speed * deltaTime * GUARD_PATROL_EASE_FACTOR) / routeLength
+  ) % 2;
+  const movingForward = guard.patrolPhase < 1;
+  const legProgress = movingForward
+    ? guard.patrolPhase
+    : guard.patrolPhase - 1;
+  const easedProgress =
+    legProgress * legProgress * (3 - 2 * legProgress);
+  const progress = movingForward ? easedProgress : 1 - easedProgress;
+
+  guard.x = start.x + offsetX * progress;
+  guard.y = start.y + offsetY * progress;
+  guard.patrolTarget = movingForward ? 1 : 0;
+
+  const direction = movingForward ? 1 : -1;
+  const targetAngle = Math.atan2(offsetY * direction, offsetX * direction);
+  guard.angle = rotateAngleTowards(
+    guard.angle,
+    targetAngle,
+    GUARD_TURN_RATE * deltaTime,
+  );
 }
 
 function updateObjectives() {
@@ -1293,8 +1359,9 @@ function endGame(won, reason = "risk") {
     if (reason === "guard") {
       endEyebrow.textContent = "Guard alert";
       endTitle.textContent = "You were spotted!";
-      endMessage.textContent =
-        "A guard saw you outside cover. Stay out of amber vision cones or hide.";
+      endMessage.textContent = state.lastGuardDetectionWasQuietMovement
+        ? "Quiet movement exposed your position to a nearby guard. Move during LOUD noise or hide in marked cover."
+        : "A guard saw you outside cover. Stay out of amber vision cones or hide.";
       endScreen.classList.add("guard-caught");
     } else if (reason === "hazard") {
       endEyebrow.textContent = "Moving hazard";
@@ -1366,6 +1433,8 @@ function update(deltaTime) {
   updateGuards(deltaTime);
   if (guards.some((guard) => guard.seesPlayer)) {
     playCue("guard-alert");
+    state.lastGuardDetectionWasQuietMovement =
+      state.playerIsMoving && !state.noiseIsLoud;
     runStats.detections += 1;
     runStats.stealthScore = Math.max(
       0,
@@ -1923,9 +1992,10 @@ function drawHidingZones() {
 }
 
 function rayEndBeforeObstacles(guard, angle) {
+  const visionRange = getGuardVisionRange();
   const rayEnd = {
-    x: guard.x + Math.cos(angle) * guardConfig.detectionRange,
-    y: guard.y + Math.sin(angle) * guardConfig.detectionRange,
+    x: guard.x + Math.cos(angle) * visionRange,
+    y: guard.y + Math.sin(angle) * visionRange,
   };
   let nearestIntersection = 1;
 
@@ -1949,6 +2019,7 @@ function rayEndBeforeObstacles(guard, angle) {
 function drawGuardVision() {
   const rayCount = 44;
   const halfAngle = guardConfig.visionAngle / 2;
+  const quietMovement = state.playerIsMoving && !state.noiseIsLoud;
 
   for (const guard of guards) {
     const coneStart = guard.angle - halfAngle;
@@ -1965,11 +2036,15 @@ function drawGuardVision() {
     context.closePath();
     context.fillStyle = guard.seesPlayer
       ? "rgba(229, 107, 115, 0.44)"
-      : "rgba(238, 190, 103, 0.3)";
+      : quietMovement
+        ? "rgba(255, 156, 112, 0.3)"
+        : "rgba(238, 190, 103, 0.3)";
     context.fill();
     context.strokeStyle = guard.seesPlayer
       ? "rgba(255, 151, 158, 0.94)"
-      : "rgba(255, 211, 135, 0.86)";
+      : quietMovement
+        ? "rgba(255, 207, 165, 0.96)"
+        : "rgba(255, 211, 135, 0.86)";
     context.lineWidth = 2;
     context.stroke();
   }

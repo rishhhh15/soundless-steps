@@ -33,8 +33,11 @@ Open `index.html` directly in a modern browser. No installation or build step is
 - Avoid the patrolling guards' vision cones; walls and obstacles block their sight.
 - Use the three marked cover zones to hide. Guards keep patrolling but cannot detect
   you while you are hidden; leaving cover inside a clear vision cone is dangerous.
-- Guards move at a steady patrol speed and turn at each patrol point. Guard speed,
-  detection range and cone width can be adjusted in `game.js` under `guardConfig`.
+- Guards ease into patrol endpoints and turn their vision smoothly. While exposed and
+  moving during QUIET noise, the guard vision range extends by 20%; the expanded cone
+  is highlighted. Walls still block sight, and hiding still protects the player.
+- Guard patrol speed, baseline detection range and cone width can be adjusted in
+  `game.js` under `guardConfig`.
 - Original Web Audio ambience follows the LOUD/QUIET cycle; footsteps, warnings,
   cover, objective, and game-state sounds are generated in `game.js`. Sound Off
   mutes all generated audio, ambience stops at victory or defeat, and the game
@@ -43,12 +46,14 @@ Open `index.html` directly in a modern browser. No installation or build step is
 ## Levels
 
 - **Level 1 — Quiet Entry:** a shorter tutorial route with static obstacles and one
-  clearly marked guard patrol. The guard moves at 32 px/s with a 135 px vision range;
-  practice timing movement with LOUD periods, using cover, and avoiding its sightline.
+  clearly marked guard patrol. Its patrol speed setting is 32 px/s and its baseline
+  vision range is 135 px; practice timing movement with LOUD periods, using cover, and
+  avoiding its sightline.
 - **Level 2 — Echo Crossing:** a more complex route with eight obstacles, three
-  guards patrolling at 44 px/s with 168 px detection range, and two objectives active
-  together: a keycard and a relay. Its guards are faster and see farther than Level 1's
-  guard, while keeping the same cone width. Collect both objectives to unlock the exit.
+  guards patrolling at a 44 px/s speed setting with a 168 px baseline detection range,
+  and two objectives active together: a keycard and a relay. Its guards are faster and
+  see farther than Level 1's guard, while keeping the same cone width. Collect both
+  objectives to unlock the exit.
   Two scanners follow visible, predictable patrol tracks at 38 and 43 px/s; one follows
   a triangular sweep. Touching a scanner while exposed raises detection and costs
   stealth points. Use the right-side wall for cover from the third guard's sightline.
