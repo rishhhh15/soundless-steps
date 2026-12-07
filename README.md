@@ -42,16 +42,17 @@ Open `index.html` directly in a modern browser. No installation or build step is
 
 ## Levels
 
-- **Level 1 — Quiet Entry:** a shorter route with static obstacles and one slower
-  guard. Practice timing movement with LOUD periods, using cover, and avoiding sight.
+- **Level 1 — Quiet Entry:** a shorter tutorial route with static obstacles and one
+  clearly marked guard patrol. The guard moves at 32 px/s with a 135 px vision range;
+  practice timing movement with LOUD periods, using cover, and avoiding its sightline.
 - **Level 2 — Echo Crossing:** a more complex route with eight obstacles, three
-  guards patrolling at 48 px/s with 180 px detection range, and two objectives active
+  guards patrolling at 44 px/s with 168 px detection range, and two objectives active
   together: a keycard and a relay. Its guards are faster and see farther than Level 1's
   guard, while keeping the same cone width. Collect both objectives to unlock the exit.
-  Two scanners follow visible, predictable patrol tracks; one follows a triangular
-  sweep. Touching a scanner while exposed raises detection and costs stealth points.
-  Use the right-side wall for cover from the third guard's sightline. Level 2's targets
-  and scanners reset when the level is retried.
+  Two scanners follow visible, predictable patrol tracks at 38 and 43 px/s; one follows
+  a triangular sweep. Touching a scanner while exposed raises detection and costs
+  stealth points. Use the right-side wall for cover from the third guard's sightline.
+  Level 2's targets and scanners reset when the level is retried.
 - Escape Level 2 unseen to finish the game. **Play again** after final victory and
   Restart begin a fresh run with all statistics reset; continuing from Level 1 to
   Level 2 and retrying a lost level preserve them.

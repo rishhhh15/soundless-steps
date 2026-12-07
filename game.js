@@ -80,8 +80,8 @@ const levels = [
     name: "Quiet Entry",
     exit: { x: 840, y: 234, width: 58, height: 72 },
     guardConfig: {
-      patrolSpeed: 36,
-      detectionRange: 145,
+      patrolSpeed: 32,
+      detectionRange: 135,
       visionAngle: Math.PI / 2.5,
     },
     obstacles: [
@@ -104,8 +104,8 @@ const levels = [
     name: "Echo Crossing",
     exit: { x: 850, y: 145, width: 58, height: 72 },
     guardConfig: {
-      patrolSpeed: 48,
-      detectionRange: 180,
+      patrolSpeed: 44,
+      detectionRange: 168,
       visionAngle: Math.PI / 2.5,
     },
     obstacles: [
@@ -150,7 +150,7 @@ const levels = [
       {
         label: "SWEEP",
         patrolPoints: [{ x: 585, y: 165 }, { x: 635, y: 165 }],
-        speed: 42,
+        speed: 38,
         radius: 12,
       },
       {
@@ -160,7 +160,7 @@ const levels = [
           { x: 730, y: 230 },
           { x: 744, y: 250 },
         ],
-        speed: 48,
+        speed: 43,
         radius: 11,
       },
     ],
@@ -1547,6 +1547,60 @@ function drawHazardRoutes() {
   }
 }
 
+function drawGuardPatrolRoutes() {
+  for (const guard of guards) {
+    context.save();
+    context.beginPath();
+    context.moveTo(guard.patrolPoints[0].x, guard.patrolPoints[0].y);
+    for (let index = 1; index < guard.patrolPoints.length; index += 1) {
+      context.lineTo(guard.patrolPoints[index].x, guard.patrolPoints[index].y);
+    }
+    if (guard.patrolPoints.length > 2) context.closePath();
+
+    context.strokeStyle = "rgba(119, 196, 230, 0.12)";
+    context.lineWidth = 7;
+    context.stroke();
+    context.strokeStyle = "rgba(151, 214, 240, 0.78)";
+    context.lineWidth = 1.75;
+    context.setLineDash([5, 6]);
+    context.stroke();
+    context.setLineDash([]);
+
+    for (const point of guard.patrolPoints) {
+      context.beginPath();
+      context.arc(point.x, point.y, 4, 0, Math.PI * 2);
+      context.fillStyle = "#182b38";
+      context.fill();
+      context.strokeStyle = "#b8eaff";
+      context.lineWidth = 1.5;
+      context.stroke();
+    }
+
+    if (state.levelIndex === 0) {
+      const midpoint = guard.patrolPoints.reduce(
+        (sum, point) => ({ x: sum.x + point.x, y: sum.y + point.y }),
+        { x: 0, y: 0 },
+      );
+      midpoint.x /= guard.patrolPoints.length;
+      midpoint.y /= guard.patrolPoints.length;
+      context.font = "800 8px system-ui";
+      context.textAlign = "center";
+      const label = "GUARD ROUTE";
+      const labelWidth = context.measureText(label).width + 10;
+      context.fillStyle = "rgba(16, 29, 39, 0.92)";
+      context.fillRect(
+        midpoint.x - labelWidth / 2,
+        midpoint.y + 13,
+        labelWidth,
+        13,
+      );
+      context.fillStyle = "#c8edff";
+      context.fillText(label, midpoint.x, midpoint.y + 22);
+    }
+    context.restore();
+  }
+}
+
 function drawHazards() {
   for (const hazard of hazards) {
     context.beginPath();
@@ -1872,6 +1926,7 @@ function draw() {
   drawHidingZones();
   drawHazardRoutes();
   drawGuardVision();
+  drawGuardPatrolRoutes();
   drawObstacles();
   drawObjectives();
   drawHazards();
