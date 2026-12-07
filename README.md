@@ -38,10 +38,12 @@ Open `index.html` directly in a modern browser. No installation or build step is
   is highlighted. Walls still block sight, and hiding still protects the player.
 - Guard patrol speed, baseline detection range and cone width can be adjusted in
   `game.js` under `guardConfig`.
-- Original Web Audio ambience follows the LOUD/QUIET cycle; footsteps, warnings,
-  cover, objective, and game-state sounds are generated in `game.js`. Sound Off
-  mutes all generated audio, ambience stops at victory or defeat, and the game
-  remains playable when browser audio is unavailable. No audio downloads are required.
+- Original Web Audio ambience follows the LOUD/QUIET cycle, with subtle cues for
+  noise-state changes; footsteps, warnings, cover, objectives, and game-state
+  sounds are generated in `game.js`. Sound Off mutes ambience and effects and
+  cancels active effects, so scheduled cues do not play after unmuting. Ambience
+  stops at victory or defeat, and the game remains playable when browser audio
+  is unavailable. No audio downloads are required.
 
 ## Levels
 

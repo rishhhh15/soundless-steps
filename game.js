@@ -14,6 +14,23 @@ const HAZARD_COLLISION_DETECTION = 24;
 const FOOTSTEP_INTERVAL = 0.38;
 const MAX_ACTIVE_SOUND_EFFECTS = 8;
 const MASTER_AUDIO_VOLUME = 0.35;
+const SOUND_CUE_COOLDOWNS = {
+  "audio-unmuted": 0.2,
+  "cover-enter": 0.12,
+  "cover-exit": 0.12,
+  "risk-warning": 0.45,
+  "guard-alert": 0.6,
+  "hazard-alert": 0.35,
+  "target-collected": 0.12,
+  "game-over": 0.6,
+  "level-complete": 0.6,
+  "final-victory": 0.8,
+  "noise-loud": 0.4,
+  "noise-quiet": 0.4,
+  pause: 0.12,
+  resume: 0.12,
+  restart: 0.25,
+};
 const PLAYER_COLLISION_STEP = 6;
 const MAX_SIMULATION_STEP = 0.05;
 const GUARD_VISION_SAMPLE_COUNT = 24;
@@ -256,6 +273,7 @@ let audioMuted = false;
 let audioUnavailable = false;
 let footstepElapsed = 0;
 const activeSoundEffects = new Set();
+const lastCueTimes = new Map();
 
 function getAudioContextConstructor() {
   return window.AudioContext || window.webkitAudioContext || null;
@@ -265,8 +283,9 @@ function updateAudioButton() {
   if (!getAudioContextConstructor() || audioUnavailable) {
     audioButton.textContent = "Audio N/A";
     audioButton.disabled = true;
-    audioButton.setAttribute("aria-label", "Audio unavailable");
+    audioButton.setAttribute("aria-label", "Game audio unavailable");
     audioButton.setAttribute("aria-pressed", "false");
+    audioButton.title = "Game audio is unavailable in this browser.";
     return;
   }
 
@@ -274,10 +293,14 @@ function updateAudioButton() {
   audioButton.textContent = audioMuted ? "Sound Off" : "Sound On";
   audioButton.setAttribute(
     "aria-label",
-    audioMuted ? "Sound off" : "Sound on",
+    audioMuted
+      ? "Game audio is off. Click to unmute."
+      : "Game audio is on. Click to mute.",
   );
   audioButton.setAttribute("aria-pressed", String(!audioMuted));
-  audioButton.title = audioMuted ? "Unmute sounds" : "Mute sounds";
+  audioButton.title = audioMuted
+    ? "Game audio is off; click to unmute."
+    : "Game audio is on; click to mute.";
 }
 
 function createNoiseBuffer(context) {
@@ -386,10 +409,7 @@ function ensureAudioStarted() {
           console.warn("Soundless Steps audio could not close:", closeError),
         );
       }
-      audioButton.textContent = "Audio N/A";
-      audioButton.disabled = true;
-      audioButton.setAttribute("aria-label", "Audio unavailable");
-      audioButton.setAttribute("aria-pressed", "false");
+      updateAudioButton();
       return false;
     }
 
@@ -510,7 +530,24 @@ function updateFootsteps(deltaTime, isMoving) {
 }
 
 function playCue(cue, delay = 0) {
+  if (
+    !audioContext ||
+    audioMuted ||
+    activeSoundEffects.size >= MAX_ACTIVE_SOUND_EFFECTS
+  ) {
+    return;
+  }
+
+  const cooldown = SOUND_CUE_COOLDOWNS[cue] || 0;
+  const now = audioContext.currentTime;
+  const lastPlayedAt = lastCueTimes.get(cue);
+  if (lastPlayedAt !== undefined && now - lastPlayedAt < cooldown) return;
+  lastCueTimes.set(cue, now);
+
   switch (cue) {
+    case "audio-unmuted":
+      playTone(520, 680, 0.1, 0.018, delay);
+      break;
     case "cover-enter":
       playTone(520, 360, 0.15, 0.04, delay);
       break;
@@ -551,6 +588,12 @@ function playCue(cue, delay = 0) {
     case "restart":
       playTone(440, 330, 0.12, 0.035, delay);
       break;
+    case "noise-loud":
+      playTone(620, 790, 0.11, 0.018, delay);
+      break;
+    case "noise-quiet":
+      playTone(480, 370, 0.11, 0.018, delay);
+      break;
     default:
       break;
   }
@@ -558,6 +601,7 @@ function playCue(cue, delay = 0) {
 
 function toggleAudioMute() {
   audioMuted = !audioMuted;
+  if (audioMuted) stopActiveSoundEffects();
   if (!ensureAudioStarted()) return;
 
   const now = audioContext.currentTime;
@@ -566,9 +610,10 @@ function toggleAudioMute() {
   gain.setValueAtTime(gain.value, now);
   gain.linearRampToValueAtTime(
     audioMuted ? 0 : MASTER_AUDIO_VOLUME,
-    now + 0.02,
+    now + 0.035,
   );
   updateAudioButton();
+  if (!audioMuted) playCue("audio-unmuted", 0.04);
 }
 
 function closeAudio() {
@@ -579,6 +624,7 @@ function closeAudio() {
   stopAmbience();
   audioContext = null;
   masterGainNode = null;
+  lastCueTimes.clear();
   contextToClose
     .close()
     .catch((error) =>
@@ -759,7 +805,10 @@ function updateNoise(deltaTime) {
   const targetBlend = state.noiseIsLoud ? 1 : 0;
   state.noiseVisualBlend +=
     (targetBlend - state.noiseVisualBlend) * Math.min(1, deltaTime * 5);
-  if (state.noiseIsLoud !== wasLoud) setAmbienceNoiseLevel();
+  if (state.noiseIsLoud !== wasLoud) {
+    setAmbienceNoiseLevel();
+    playCue(state.noiseIsLoud ? "noise-loud" : "noise-quiet");
+  }
   updateNoiseFeedback();
 }
 
