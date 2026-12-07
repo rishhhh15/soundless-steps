@@ -182,6 +182,7 @@ const timerIndicator = document.getElementById("timerIndicator");
 const targetProgress = document.getElementById("targetProgress");
 const hud = document.querySelector(".hud");
 const detectionPanel = document.querySelector(".detection-panel");
+const pauseButton = document.getElementById("pauseButton");
 const objectiveIndicators = document.getElementById("objectiveIndicators");
 const exitStatus = document.getElementById("exitStatus");
 const keycardIndicator = document.getElementById("keycardIndicator");
@@ -623,6 +624,7 @@ function resetGame() {
   state.detection = 0;
   state.noisePhaseElapsed = 0;
   state.noiseIsLoud = true;
+  state.noiseVisualBlend = 1;
   if (audioContext) stopAmbience();
   setAmbienceNoiseLevel();
   state.riskWarningTimer = 0;
@@ -647,7 +649,9 @@ function resetGame() {
   document.getElementById("continueButton").classList.add("hidden");
   playAgainButton.classList.add("hidden");
   startScreen.classList.add("hidden");
-  document.getElementById("pauseButton").textContent = "Pause";
+  pauseButton.textContent = "Pause";
+  pauseButton.setAttribute("aria-label", "Pause game");
+  pauseButton.setAttribute("aria-pressed", "false");
   updateHud();
   updateCoverUI();
 }
@@ -937,7 +941,7 @@ function updateHazards(deltaTime) {
 }
 
 function movePlayer(deltaTime) {
-  if (player.hidden) return false;
+  if (state.mode !== "playing" || state.paused || player.hidden) return false;
 
   let horizontal = 0;
   let vertical = 0;
@@ -1205,7 +1209,10 @@ function playerReachedExit() {
 function endGame(won, reason = "risk") {
   if (state.mode !== "playing") return;
 
+  stopActiveSoundEffects();
   keys.clear();
+  state.playerIsMoving = false;
+  runStats.quietMovementActive = false;
   endScreen.classList.remove(
     "guard-caught",
     "risk-caught",
@@ -1217,7 +1224,6 @@ function endGame(won, reason = "risk") {
 
   if (won && state.levelIndex < levels.length - 1) {
     runStats.levelsCompleted += 1;
-    stopActiveSoundEffects();
     playCue("level-complete");
     state.mode = "level-complete";
     endEyebrow.textContent = `Level ${state.levelIndex + 1} complete`;
@@ -1229,7 +1235,6 @@ function endGame(won, reason = "risk") {
     continueButton.classList.remove("hidden");
   } else if (won) {
     state.mode = "won";
-    stopActiveSoundEffects();
     playCue("final-victory");
     stopAmbience();
     endEyebrow.textContent = "Success · Exit reached unseen";
@@ -1291,6 +1296,8 @@ function continueToNextLevel() {
 }
 
 function replayFromEnd() {
+  if (state.mode !== "won" && state.mode !== "lost") return;
+
   if (state.mode === "won") {
     startNewRun();
   } else {
@@ -1945,8 +1952,12 @@ function togglePause() {
   state.playerIsMoving = false;
   runStats.quietMovementActive = false;
   pauseScreen.classList.toggle("hidden", !state.paused);
-  document.getElementById("pauseButton").textContent =
-    state.paused ? "Resume" : "Pause";
+  pauseButton.textContent = state.paused ? "Resume" : "Pause";
+  pauseButton.setAttribute(
+    "aria-label",
+    state.paused ? "Resume game" : "Pause game",
+  );
+  pauseButton.setAttribute("aria-pressed", String(state.paused));
   state.lastTime = performance.now();
 }
 
@@ -2016,12 +2027,10 @@ document
     ensureAudioStarted();
     togglePause();
   });
-document
-  .getElementById("pauseButton")
-  .addEventListener("click", () => {
-    ensureAudioStarted();
-    togglePause();
-  });
+pauseButton.addEventListener("click", () => {
+  ensureAudioStarted();
+  togglePause();
+});
 audioButton.addEventListener("click", toggleAudioMute);
 
 const requestFrame =
