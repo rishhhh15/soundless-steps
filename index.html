@@ -11,20 +11,23 @@
       <header class="game-header">
         <h1>Soundless Steps</h1>
         <div class="game-actions" aria-label="Game controls">
-          <button id="pauseButton" type="button" aria-label="Pause game" aria-pressed="false">Pause</button>
+          <button id="pauseButton" type="button" aria-label="Pause game" aria-keyshortcuts="P Escape" aria-pressed="false">Pause</button>
           <button id="restartButton" type="button" aria-label="Restart game">Restart</button>
           <button id="audioButton" type="button" aria-label="Sound on" aria-pressed="true">Sound On</button>
         </div>
       </header>
 
       <section class="game-stage" aria-label="Game area">
-        <div class="hud" aria-live="polite">
+        <div class="hud">
           <div class="hud-panel noise-panel">
             <strong id="levelIndicator" class="level-indicator" aria-label="Current level 1">LEVEL 1</strong>
             <span class="hud-label">Background noise</span>
             <strong
               id="noiseStatus"
               class="noise-status loud"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
               aria-label="LOUD: safe to move"
             >LOUD · GO</strong>
             <span id="noiseCountdown" class="noise-countdown" aria-hidden="true"></span>
@@ -32,19 +35,23 @@
           <div class="hud-panel run-panel">
             <strong id="scoreIndicator" class="score-indicator" aria-label="Stealth score 1000">1000</strong>
             <time id="timerIndicator" class="timer-indicator" aria-label="Elapsed time 00:00">00:00</time>
-            <strong id="targetProgress" class="target-progress hidden" aria-label="Objective progress: 0 of 2">TARGETS 0/2</strong>
+            <strong id="targetProgress" class="target-progress hidden" role="status" aria-live="polite" aria-atomic="true" aria-label="Objective progress: 0 of 2">TARGETS 0/2</strong>
           </div>
           <div class="hud-panel detection-panel">
             <span class="hud-label">Detection risk</span>
-            <div class="meter" role="progressbar" aria-label="Detection meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="detectionMeter" class="meter" role="progressbar" aria-label="Detection meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <div id="detectionFill" class="meter-fill"></div>
               <span id="riskWarning" class="risk-warning hidden" aria-hidden="true">RISK RISING</span>
             </div>
+            <span id="riskTrendAnnouncement" class="sr-only" aria-live="polite" aria-atomic="true"></span>
           </div>
-          <div id="objectiveIndicators" class="objective-indicators hidden" role="group" aria-label="Level 2 objectives and exit access">
+          <div id="objectiveIndicators" class="objective-indicators hidden" role="group" aria-label="Level 2 objective progress and exit access">
             <span id="keycardIndicator" class="objective-indicator">KEYCARD</span>
             <span id="relayIndicator" class="objective-indicator">RELAY</span>
-            <strong id="exitStatus" class="exit-status" aria-label="Exit locked; collect both objectives.">EXIT LOCKED</strong>
+            <strong id="exitStatus" class="exit-status" role="status" aria-live="polite" aria-label="Exit locked; collect both objectives.">EXIT LOCKED</strong>
+            <div id="objectiveProgressMeter" class="objective-progress" role="progressbar" aria-label="Objectives collected" aria-valuemin="0" aria-valuemax="2" aria-valuenow="0" aria-valuetext="0 of 2 objectives collected">
+              <span id="objectiveProgressFill" class="objective-progress-fill"></span>
+            </div>
           </div>
         </div>
 
@@ -62,7 +69,11 @@
             <p class="eyebrow">G0338</p>
             <h2>Reach the exit unseen.</h2>
             <p><strong>Stealth rule:</strong> Move only during <strong>LOUD</strong> noise; it masks your footsteps. Stop or hide during <strong>QUIET</strong> noise to avoid detection.</p>
-            <p class="controls-copy"><strong>Controls:</strong> <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd> to move; <kbd>E</kbd> to hide or leave marked cover; <kbd>P</kbd> or <kbd>Esc</kbd> to pause.</p>
+            <div class="controls-copy" role="group" aria-label="Keyboard controls">
+              <p><strong>Move:</strong> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>Arrow Keys</kbd>. Move only during LOUD noise.</p>
+              <p><strong>Hide:</strong> <kbd>E</kbd> inside marked cover.</p>
+              <p><strong>Pause:</strong> <kbd>P</kbd> or <kbd>Esc</kbd>.</p>
+            </div>
             <button id="playButton" class="primary-button" type="button">Play</button>
           </div>
         </div>
@@ -71,7 +82,7 @@
           <div class="screen-card compact">
             <p class="eyebrow">Game paused</p>
             <h2>Stay out of sight.</h2>
-            <button id="resumeButton" class="primary-button" type="button">Resume</button>
+            <button id="resumeButton" class="primary-button" type="button" aria-keyshortcuts="P Escape">Resume</button>
           </div>
         </div>
 

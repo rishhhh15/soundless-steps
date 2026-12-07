@@ -46,10 +46,16 @@ const state = {
   noisePhaseElapsed: 0,
   noiseIsLoud: true,
   noiseVisualBlend: 1,
+  noiseHudState: "",
+  noiseCountdownText: "",
   loudDuration: 5,
   quietDuration: 3,
   noiseWarningDuration: 1.5,
   riskWarningTimer: 0,
+  detectionTrend: "steady",
+  detectionTrendTimer: 0,
+  detectionHudSignature: "",
+  announcedDetectionTrend: "steady",
   hazardWarningTimer: 0,
   lastHazardLabel: "",
   scannerProximityActive: false,
@@ -195,6 +201,7 @@ const guards = [];
 const keys = new Set();
 const noiseStatus = document.getElementById("noiseStatus");
 const noiseCountdown = document.getElementById("noiseCountdown");
+const noisePanel = document.querySelector(".noise-panel");
 const scoreIndicator = document.getElementById("scoreIndicator");
 const timerIndicator = document.getElementById("timerIndicator");
 const targetProgress = document.getElementById("targetProgress");
@@ -207,8 +214,17 @@ const keycardIndicator = document.getElementById("keycardIndicator");
 const relayIndicator = document.getElementById("relayIndicator");
 const audioButton = document.getElementById("audioButton");
 const detectionFill = document.getElementById("detectionFill");
-const detectionMeter = document.querySelector(".meter");
+const detectionMeter = document.getElementById("detectionMeter");
 const riskWarning = document.getElementById("riskWarning");
+const riskTrendAnnouncement = document.getElementById(
+  "riskTrendAnnouncement",
+);
+const objectiveProgressMeter = document.getElementById(
+  "objectiveProgressMeter",
+);
+const objectiveProgressFill = document.getElementById(
+  "objectiveProgressFill",
+);
 const startScreen = document.getElementById("startScreen");
 const pauseScreen = document.getElementById("pauseScreen");
 const endScreen = document.getElementById("endScreen");
@@ -653,6 +669,11 @@ function resetGame() {
   player.y = startingPoint.y;
   player.hidden = false;
   state.detection = 0;
+  state.detectionTrend = "steady";
+  state.detectionTrendTimer = 0;
+  state.detectionHudSignature = "";
+  state.announcedDetectionTrend = "steady";
+  riskTrendAnnouncement.textContent = "";
   state.noisePhaseElapsed = 0;
   state.noiseIsLoud = true;
   state.noiseVisualBlend = 1;
@@ -738,6 +759,51 @@ function updateNoise(deltaTime) {
   state.noiseVisualBlend +=
     (targetBlend - state.noiseVisualBlend) * Math.min(1, deltaTime * 5);
   if (state.noiseIsLoud !== wasLoud) setAmbienceNoiseLevel();
+  updateNoiseFeedback();
+}
+
+function updateNoiseFeedback() {
+  const phaseDuration = state.noiseIsLoud
+    ? state.loudDuration
+    : state.quietDuration;
+  const timeRemaining = Math.max(
+    0,
+    phaseDuration - state.noisePhaseElapsed,
+  );
+  const warning =
+    state.mode === "playing" &&
+    timeRemaining <= state.noiseWarningDuration;
+  const phaseKey = `${state.noiseIsLoud}:${warning}`;
+  const nextPhase = state.noiseIsLoud ? "QUIET" : "LOUD";
+  const statusText = state.noiseIsLoud
+    ? "LOUD · MOVE"
+    : "QUIET · STOP/HIDE";
+  const statusLabel = state.noiseIsLoud
+    ? "LOUD: safe to move"
+    : "QUIET: stop or hide to avoid detection";
+
+  if (state.noiseHudState !== phaseKey) {
+    state.noiseHudState = phaseKey;
+    noisePanel.classList.toggle("noise-is-loud", state.noiseIsLoud);
+    noisePanel.classList.toggle("noise-is-quiet", !state.noiseIsLoud);
+    noiseStatus.className =
+      `noise-status ${state.noiseIsLoud ? "loud" : "quiet"}${warning ? " warning" : ""}`;
+    noiseStatus.textContent = statusText;
+    noiseStatus.setAttribute(
+      "aria-label",
+      warning
+        ? `${statusLabel}. Noise changes to ${nextPhase} soon.`
+        : statusLabel,
+    );
+  }
+
+  const countdownText = warning
+    ? `NEXT: ${nextPhase} · ${timeRemaining.toFixed(1)}s`
+    : "";
+  if (state.noiseCountdownText !== countdownText) {
+    state.noiseCountdownText = countdownText;
+    noiseCountdown.textContent = countdownText;
+  }
 }
 
 function circleIntersectsRectangle(circle, rectangle) {
@@ -1109,10 +1175,15 @@ function updateHazards(deltaTime) {
     if (hazard.playerWasTouching) continue;
 
     hazard.playerWasTouching = true;
+    const previousDetection = state.detection;
     state.detection = Math.min(
       100,
       state.detection + HAZARD_COLLISION_DETECTION,
     );
+    if (state.detection > previousDetection) {
+      state.detectionTrend = "rising";
+      state.detectionTrendTimer = 0.7;
+    }
     state.riskWarningTimer = 1.2;
     state.hazardWarningTimer = 1.2;
     state.lastHazardLabel = hazard.label;
@@ -1248,13 +1319,29 @@ function updateDetection(deltaTime, isMoving) {
 
   state.detection = Math.min(100, state.detection);
   if (state.detection > previousDetection) {
+    state.detectionTrend = "rising";
+    state.detectionTrendTimer = 0.7;
     state.riskWarningTimer = 0.55;
     if (!wasRiskWarningActive) playCue("risk-warning");
-  } else {
+  } else if (state.detection < previousDetection) {
+    state.detectionTrend = "falling";
+    state.detectionTrendTimer = 0.7;
     state.riskWarningTimer = Math.max(
       0,
       state.riskWarningTimer - deltaTime,
     );
+  } else {
+    state.detectionTrendTimer = Math.max(
+      0,
+      state.detectionTrendTimer - deltaTime,
+    );
+    state.riskWarningTimer = Math.max(
+      0,
+      state.riskWarningTimer - deltaTime,
+    );
+    if (state.detectionTrendTimer === 0) {
+      state.detectionTrend = "steady";
+    }
   }
 
   if (state.detection >= 100) endGame(false, "risk");
@@ -1272,15 +1359,6 @@ function updateHud() {
     "aria-label",
     `Current level ${levelNumber}: ${levels[state.levelIndex].name}`,
   );
-  noiseStatus.textContent = state.noiseIsLoud
-    ? "LOUD · MOVE"
-    : "QUIET · STOP/HIDE";
-  noiseStatus.setAttribute(
-    "aria-label",
-    state.noiseIsLoud
-      ? "LOUD: safe to move"
-      : "QUIET: stop or hide to avoid detection",
-  );
   scoreIndicator.textContent = String(displayedScore);
   scoreIndicator.setAttribute("aria-label", `Stealth score ${displayedScore}`);
   timerIndicator.textContent = formatElapsedTime(runStats.elapsedSeconds);
@@ -1293,6 +1371,10 @@ function updateHud() {
   objectiveIndicators.classList.toggle("hidden", !hasObjectives);
   if (hasObjectives) {
     const exitUnlocked = collectedObjectives === objectives.length;
+    const progressPercent =
+      objectives.length > 0
+        ? (collectedObjectives / objectives.length) * 100
+        : 0;
     targetProgress.textContent =
       `TARGETS ${collectedObjectives}/${objectives.length}`;
     targetProgress.setAttribute(
@@ -1307,6 +1389,19 @@ function updateHud() {
         ? "Exit open; both objectives secured."
         : "Exit locked; collect both objectives.",
     );
+    objectiveProgressFill.style.width = `${progressPercent}%`;
+    objectiveProgressMeter.setAttribute(
+      "aria-valuemax",
+      String(objectives.length),
+    );
+    objectiveProgressMeter.setAttribute(
+      "aria-valuenow",
+      String(collectedObjectives),
+    );
+    objectiveProgressMeter.setAttribute(
+      "aria-valuetext",
+      `${collectedObjectives} of ${objectives.length} objectives collected`,
+    );
   }
   updateObjectiveIndicator(
     keycardIndicator,
@@ -1316,12 +1411,12 @@ function updateHud() {
     relayIndicator,
     objectives.find((objective) => objective.id === "relay"),
   );
-  const phaseDuration = state.noiseIsLoud
-    ? state.loudDuration
-    : state.quietDuration;
-  const timeRemaining = phaseDuration - state.noisePhaseElapsed;
-  const warning = state.mode === "playing" &&
-    timeRemaining <= state.noiseWarningDuration;
+  updateNoiseFeedback();
+  updateDetectionFeedback();
+}
+
+function updateDetectionFeedback() {
+  const displayedDetection = Math.round(state.detection);
   const riskLevel = state.detection >= 70
     ? "high"
     : state.detection >= 40
@@ -1332,51 +1427,76 @@ function updateHud() {
     : riskLevel === "caution"
       ? "CAUTION"
       : "LOW";
-
-  if (state.hazardWarningTimer > 0) {
-    riskWarning.textContent = `${state.lastHazardLabel || "HAZARD"} HIT`;
+  const trend = state.detectionTrendTimer > 0
+    ? state.detectionTrend
+    : "steady";
+  const hazardHit = state.hazardWarningTimer > 0;
+  let warningText = "RISK RISING";
+  if (hazardHit) {
+    warningText = `${state.lastHazardLabel || "HAZARD"} HIT`;
   } else if (state.scannerProximityActive) {
-    riskWarning.textContent = "SCANNER NEAR";
+    warningText = "SCANNER NEAR";
   } else if (runStats.quietMovementActive) {
-    riskWarning.textContent = "QUIET = RISK";
-  } else {
-    riskWarning.textContent = "RISK RISING";
+    warningText = "QUIET = RISK";
+  } else if (trend === "falling") {
+    warningText = "RISK EASING";
   }
-  noiseStatus.className = `noise-status ${state.noiseIsLoud ? "loud" : "quiet"}${warning ? " warning" : ""}`;
-  noiseCountdown.textContent = warning
-    ? `NEXT: ${state.noiseIsLoud ? "QUIET" : "LOUD"} · ${timeRemaining.toFixed(1)}s`
-    : "";
-  detectionFill.style.width = `${state.detection}%`;
+  const warningVisible =
+    state.mode === "playing" &&
+    (state.riskWarningTimer > 0 ||
+      hazardHit ||
+      state.scannerProximityActive ||
+      state.detectionTrendTimer > 0);
+  const warningSignature = `${warningText}:${warningVisible}:${state.scannerProximityActive}:${trend}`;
+  const signature =
+    `${displayedDetection}:${riskLevel}:${warningSignature}`;
+
+  if (state.detectionHudSignature === signature) return;
+  state.detectionHudSignature = signature;
+
+  detectionFill.style.width = `${displayedDetection}%`;
   detectionFill.style.backgroundColor =
-    state.detection >= 70
+    riskLevel === "high"
       ? "#e56b73"
-      : state.detection >= 40
+      : riskLevel === "caution"
         ? "#d5aa72"
         : "#66d6a3";
   detectionPanel.dataset.riskLevel = riskLevel;
   detectionPanel.dataset.riskLabel =
-    `${riskLabel} ${Math.round(state.detection)}%`;
-  detectionPanel.classList.toggle("danger", state.detection >= 70);
-  riskWarning.classList.toggle(
-    "scanner-near",
-    state.scannerProximityActive && state.hazardWarningTimer <= 0,
-  );
-  if (
-    state.mode === "playing" &&
-    (state.riskWarningTimer > 0 || state.scannerProximityActive)
-  ) {
-    riskWarning.classList.remove("hidden");
-  } else {
-    riskWarning.classList.add("hidden");
-  }
+    `${riskLabel} ${displayedDetection}%`;
+  detectionPanel.dataset.riskTrend = trend;
+  detectionPanel.classList.toggle("danger", riskLevel === "high");
   detectionMeter.setAttribute(
     "aria-valuenow",
-    String(Math.round(state.detection)),
+    String(displayedDetection),
   );
   detectionMeter.setAttribute(
     "aria-valuetext",
-    `${Math.round(state.detection)}% detection risk`,
+    `${displayedDetection}% detection risk, ${trend}`,
   );
+
+  riskWarning.textContent = warningText;
+  riskWarning.classList.toggle(
+    "scanner-near",
+    state.scannerProximityActive && !hazardHit,
+  );
+  riskWarning.classList.toggle(
+    "recovering",
+    trend === "falling" &&
+      !hazardHit &&
+      !state.scannerProximityActive,
+  );
+  riskWarning.classList.toggle("hidden", !warningVisible);
+
+  if (state.announcedDetectionTrend !== trend) {
+    state.announcedDetectionTrend = trend;
+    riskTrendAnnouncement.textContent =
+      trend === "rising"
+        ? "Detection risk is increasing."
+        : trend === "falling"
+          ? "Detection risk is decreasing."
+          : "";
+  }
 }
 
 function updateObjectiveIndicator(indicator, objective) {
@@ -1527,7 +1647,6 @@ function update(deltaTime) {
   if (state.mode !== "playing" || state.paused) return;
 
   runStats.elapsedSeconds += deltaTime;
-  const hazardWarningWasActive = state.hazardWarningTimer > 0;
   state.hazardWarningTimer = Math.max(
     0,
     state.hazardWarningTimer - deltaTime,
@@ -1546,9 +1665,7 @@ function update(deltaTime) {
   updateObjectives();
   updateHazards(deltaTime);
   if (state.mode !== "playing") return;
-  if (hazardWarningWasActive && state.hazardWarningTimer === 0) {
-    updateHud();
-  }
+  updateDetectionFeedback();
 
   updateGuards(deltaTime);
   if (guards.some((guard) => guard.seesPlayer)) {
@@ -1561,6 +1678,8 @@ function update(deltaTime) {
       runStats.stealthScore - GUARD_DETECTION_SCORE_PENALTY,
     );
     state.detection = 100;
+    state.detectionTrend = "rising";
+    state.detectionTrendTimer = 0.7;
     state.riskWarningTimer = 0;
     updateHud();
     endGame(false, "guard");
