@@ -45,7 +45,10 @@ const state = {
   quietDuration: 3,
   noiseWarningDuration: 1.5,
   riskWarningTimer: 0,
-  scannerWarningTimer: 0,
+  hazardWarningTimer: 0,
+  lastHazardLabel: "",
+  objectiveNoticeText: "",
+  objectiveNoticeTimer: 0,
   lastTime: 0,
 };
 
@@ -149,12 +152,14 @@ const levels = [
     hazards: [
       {
         label: "SWEEP",
+        kind: "sweep",
         patrolPoints: [{ x: 585, y: 165 }, { x: 635, y: 165 }],
         speed: 38,
         radius: 12,
       },
       {
         label: "SCANNER",
+        kind: "scanner",
         patrolPoints: [
           { x: 716, y: 250 },
           { x: 730, y: 230 },
@@ -628,7 +633,10 @@ function resetGame() {
   if (audioContext) stopAmbience();
   setAmbienceNoiseLevel();
   state.riskWarningTimer = 0;
-  state.scannerWarningTimer = 0;
+  state.hazardWarningTimer = 0;
+  state.lastHazardLabel = "";
+  state.objectiveNoticeText = "";
+  state.objectiveNoticeTimer = 0;
   state.paused = false;
   state.playerIsMoving = false;
   state.mode = "playing";
@@ -890,6 +898,7 @@ function advancePatrol(entity, speed, deltaTime) {
 
 function updateObjectives() {
   let collectedAny = false;
+  const collectedLabels = [];
   for (const objective of objectives) {
     if (
       !objective.collected &&
@@ -899,11 +908,21 @@ function updateObjectives() {
       objective.collected = true;
       objective.collectedAt = performance.now();
       collectedAny = true;
+      collectedLabels.push(objective.label);
       playCue("target-collected");
     }
   }
 
-  if (collectedAny) updateHud();
+  if (collectedAny) {
+    const remaining = objectives.filter(
+      (objective) => !objective.collected,
+    ).length;
+    state.objectiveNoticeText = remaining === 0
+      ? "BOTH TARGETS SECURED · EXIT OPEN"
+      : `${collectedLabels.join(" + ")} SECURED · ${remaining} TARGET LEFT`;
+    state.objectiveNoticeTimer = 2;
+    updateHud();
+  }
 }
 
 function updateHazards(deltaTime) {
@@ -925,8 +944,9 @@ function updateHazards(deltaTime) {
       100,
       state.detection + HAZARD_COLLISION_DETECTION,
     );
-    state.riskWarningTimer = 0.75;
-    state.scannerWarningTimer = 0.75;
+    state.riskWarningTimer = 0.9;
+    state.hazardWarningTimer = 0.9;
+    state.lastHazardLabel = hazard.label;
     runStats.stealthScore = Math.max(
       0,
       runStats.stealthScore - HAZARD_COLLISION_SCORE_PENALTY,
@@ -1142,8 +1162,8 @@ function updateHud() {
       : "LOW";
 
   riskWarning.textContent =
-    state.scannerWarningTimer > 0
-      ? "SCANNER HIT"
+    state.hazardWarningTimer > 0
+      ? `${state.lastHazardLabel || "HAZARD"} HIT`
       : runStats.quietMovementActive
         ? "QUIET = RISK"
         : "RISK RISING";
@@ -1278,9 +1298,9 @@ function endGame(won, reason = "risk") {
       endScreen.classList.add("guard-caught");
     } else if (reason === "hazard") {
       endEyebrow.textContent = "Moving hazard";
-      endTitle.textContent = "Scanner alert!";
+      endTitle.textContent = `${state.lastHazardLabel || "Hazard"} alert!`;
       endMessage.textContent =
-        "A moving scanner filled your detection meter. Time its sweep and choose a safe route.";
+        `The ${state.lastHazardLabel.toLowerCase() || "hazard"} filled your detection meter. Time its path and choose another route.`;
       endScreen.classList.add("hazard-caught");
     } else {
       endEyebrow.textContent = "Detection maximum";
@@ -1324,9 +1344,13 @@ function update(deltaTime) {
   if (state.mode !== "playing" || state.paused) return;
 
   runStats.elapsedSeconds += deltaTime;
-  state.scannerWarningTimer = Math.max(
+  state.hazardWarningTimer = Math.max(
     0,
-    state.scannerWarningTimer - deltaTime,
+    state.hazardWarningTimer - deltaTime,
+  );
+  state.objectiveNoticeTimer = Math.max(
+    0,
+    state.objectiveNoticeTimer - deltaTime,
   );
   updateNoise(deltaTime);
   const isMoving = movePlayer(deltaTime);
@@ -1467,14 +1491,25 @@ function drawObjectives() {
     context.save();
     context.translate(objective.x, objective.y);
 
+    const pulse =
+      (Math.sin(runStats.elapsedSeconds * 3 + objective.x) + 1) / 2;
+    const objectiveColor = objective.shape === "card"
+      ? "#77c4e6"
+      : "#d5aa72";
     context.beginPath();
-    context.arc(0, 0, objective.radius + 5, 0, Math.PI * 2);
+    context.arc(
+      0,
+      0,
+      objective.radius + 7 + (objective.collected ? 0 : pulse * 3),
+      0,
+      Math.PI * 2,
+    );
     context.shadowColor = objective.collected
       ? "rgba(102, 214, 163, 0.8)"
       : objective.shape === "card"
         ? "rgba(119, 196, 230, 0.75)"
         : "rgba(213, 170, 114, 0.75)";
-    context.shadowBlur = 12;
+    context.shadowBlur = 12 + pulse * 5;
     context.fillStyle = objective.collected
       ? "rgba(102, 214, 163, 0.16)"
       : objective.shape === "card"
@@ -1482,6 +1517,9 @@ function drawObjectives() {
         : "rgba(213, 170, 114, 0.18)";
     context.fill();
     context.shadowBlur = 0;
+    context.strokeStyle = objective.collected ? "#66d6a3" : objectiveColor;
+    context.lineWidth = 2;
+    context.stroke();
 
     if (objective.collected) {
       context.beginPath();
@@ -1499,33 +1537,41 @@ function drawObjectives() {
       context.fillStyle = "#77c4e6";
       context.strokeStyle = "#d9f3ff";
       context.lineWidth = 2;
-      context.fillRect(-13, -9, 26, 18);
-      context.strokeRect(-13, -9, 26, 18);
+      context.fillRect(-15, -10, 30, 20);
+      context.strokeRect(-15, -10, 30, 20);
       context.fillStyle = "#183347";
-      context.fillRect(-8, -4, 6, 6);
-      context.fillRect(1, -3, 8, 2);
-      context.fillRect(1, 2, 6, 2);
+      context.fillRect(-10, -5, 7, 7);
+      context.fillRect(2, -4, 9, 2);
+      context.fillRect(2, 2, 7, 2);
     } else {
       context.rotate(Math.PI / 4);
       context.fillStyle = "#d5aa72";
       context.strokeStyle = "#ffe4b9";
       context.lineWidth = 2;
-      context.fillRect(-10, -10, 20, 20);
-      context.strokeRect(-10, -10, 20, 20);
+      context.fillRect(-12, -12, 24, 24);
+      context.strokeRect(-12, -12, 24, 24);
       context.fillStyle = "#523a20";
       context.fillRect(-4, -4, 8, 8);
     }
 
     context.restore();
     const label = objective.collected ? "SECURED" : objective.label;
-    context.font = "800 10px system-ui";
-    const labelWidth = context.measureText(label).width + 8;
-    context.fillStyle = "rgba(11, 16, 23, 0.88)";
+    context.font = "900 11px system-ui";
+    const labelWidth = context.measureText(label).width + 12;
+    context.fillStyle = "rgba(8, 13, 20, 0.96)";
+    context.strokeStyle = objective.collected ? "#66d6a3" : objectiveColor;
+    context.lineWidth = 1.5;
     context.fillRect(
       objective.x - labelWidth / 2,
-      objective.y + 18,
+      objective.y + 20,
       labelWidth,
-      14,
+      16,
+    );
+    context.strokeRect(
+      objective.x - labelWidth / 2,
+      objective.y + 20,
+      labelWidth,
+      16,
     );
     context.fillStyle = objective.collected
       ? "#9ce0b6"
@@ -1533,35 +1579,86 @@ function drawObjectives() {
         ? "#d9f3ff"
         : "#ffe4b9";
     context.textAlign = "center";
-    context.fillText(label, objective.x, objective.y + 29);
+    context.fillText(label, objective.x, objective.y + 32);
+  }
+}
+
+function drawObjectiveNotice() {
+  if (state.levelIndex !== 1 || state.objectiveNoticeTimer <= 0) return;
+
+  context.save();
+  context.font = "900 14px system-ui";
+  context.textAlign = "center";
+  const width = context.measureText(state.objectiveNoticeText).width + 28;
+  const x = (state.width - width) / 2;
+  const alpha = Math.min(1, state.objectiveNoticeTimer / 0.25);
+  context.globalAlpha = alpha;
+  context.shadowColor = "rgba(102, 214, 163, 0.45)";
+  context.shadowBlur = 12;
+  context.fillStyle = "rgba(8, 22, 18, 0.96)";
+  context.fillRect(x, 14, width, 32);
+  context.shadowBlur = 0;
+  context.strokeStyle = "#9ce0b6";
+  context.lineWidth = 2;
+  context.strokeRect(x + 1, 15, width - 2, 30);
+  context.fillStyle = "#d9ffea";
+  context.fillText(state.objectiveNoticeText, state.width / 2, 35);
+  context.restore();
+}
+
+function drawPatrolArrow(start, end, progress, color) {
+  const x = start.x + (end.x - start.x) * progress;
+  const y = start.y + (end.y - start.y) * progress;
+  const angle = Math.atan2(end.y - start.y, end.x - start.x);
+  context.save();
+  context.translate(x, y);
+  context.rotate(angle);
+  context.beginPath();
+  context.moveTo(5, 0);
+  context.lineTo(-4, -4);
+  context.lineTo(-4, 4);
+  context.closePath();
+  context.fillStyle = color;
+  context.fill();
+  context.restore();
+}
+
+function drawBidirectionalRouteArrows(points, color) {
+  for (let index = 0; index < points.length - 1; index += 1) {
+    drawPatrolArrow(points[index], points[index + 1], 0.28, color);
+    drawPatrolArrow(points[index + 1], points[index], 0.28, color);
   }
 }
 
 function drawHazardRoutes() {
   for (const hazard of hazards) {
+    const isScanner = hazard.kind === "scanner";
+    const routeColor = isScanner ? "#e8a4f3" : "#ffd08e";
     context.save();
     context.beginPath();
     context.moveTo(hazard.patrolPoints[0].x, hazard.patrolPoints[0].y);
     for (let index = 1; index < hazard.patrolPoints.length; index += 1) {
       context.lineTo(hazard.patrolPoints[index].x, hazard.patrolPoints[index].y);
     }
-    context.closePath();
-    context.strokeStyle = "rgba(255, 126, 137, 0.12)";
-    context.lineWidth = 8;
+    context.strokeStyle = isScanner
+      ? "rgba(203, 121, 222, 0.18)"
+      : "rgba(240, 163, 95, 0.18)";
+    context.lineWidth = 9;
     context.stroke();
-    context.strokeStyle = "rgba(255, 151, 158, 0.82)";
-    context.lineWidth = 2;
-    context.setLineDash([7, 5]);
+    context.strokeStyle = routeColor;
+    context.lineWidth = 2.5;
+    context.setLineDash([8, 5]);
     context.stroke();
     context.setLineDash([]);
+    drawBidirectionalRouteArrows(hazard.patrolPoints, routeColor);
 
     for (const point of hazard.patrolPoints) {
       context.beginPath();
-      context.arc(point.x, point.y, 4, 0, Math.PI * 2);
-      context.fillStyle = "#301e27";
+      context.arc(point.x, point.y, 5, 0, Math.PI * 2);
+      context.fillStyle = isScanner ? "#351f3b" : "#3d2c1d";
       context.fill();
-      context.strokeStyle = "#ffb5bb";
-      context.lineWidth = 1.5;
+      context.strokeStyle = routeColor;
+      context.lineWidth = 2;
       context.stroke();
     }
 
@@ -1587,6 +1684,10 @@ function drawGuardPatrolRoutes() {
     context.setLineDash([5, 6]);
     context.stroke();
     context.setLineDash([]);
+    drawBidirectionalRouteArrows(
+      guard.patrolPoints,
+      "rgba(184, 234, 255, 0.95)",
+    );
 
     for (const point of guard.patrolPoints) {
       context.beginPath();
@@ -1625,6 +1726,18 @@ function drawGuardPatrolRoutes() {
 
 function drawHazards() {
   for (const hazard of hazards) {
+    const isScanner = hazard.kind === "scanner";
+    const accent = isScanner ? "#d984ec" : "#f0a35f";
+    const highlight = isScanner ? "#f5d2ff" : "#fff0d6";
+    const ringFill = isScanner
+      ? "rgba(217, 132, 236, 0.13)"
+      : "rgba(240, 163, 95, 0.14)";
+    const ringStroke = isScanner
+      ? "rgba(245, 210, 255, 0.84)"
+      : "rgba(255, 224, 181, 0.86)";
+    const labelFill = isScanner
+      ? "rgba(42, 24, 49, 0.96)"
+      : "rgba(48, 34, 20, 0.96)";
     context.beginPath();
     context.arc(
       hazard.x,
@@ -1633,10 +1746,10 @@ function drawHazards() {
       0,
       Math.PI * 2,
     );
-    context.fillStyle = "rgba(229, 107, 115, 0.08)";
+    context.fillStyle = ringFill;
     context.fill();
-    context.strokeStyle = "rgba(255, 151, 158, 0.68)";
-    context.lineWidth = 1.5;
+    context.strokeStyle = ringStroke;
+    context.lineWidth = 2;
     context.setLineDash([5, 4]);
     context.stroke();
     context.setLineDash([]);
@@ -1644,26 +1757,29 @@ function drawHazards() {
     context.save();
     context.translate(hazard.x, hazard.y);
     context.rotate(hazard.angle);
+    if (isScanner) context.rotate(Math.PI / 4);
 
     context.beginPath();
     context.arc(0, 0, hazard.radius + 6, 0, Math.PI * 2);
-    context.fillStyle = "rgba(229, 107, 115, 0.32)";
+    context.fillStyle = isScanner
+      ? "rgba(217, 132, 236, 0.34)"
+      : "rgba(240, 163, 95, 0.34)";
     context.fill();
-    context.strokeStyle = "rgba(255, 204, 207, 0.72)";
+    context.strokeStyle = ringStroke;
     context.lineWidth = 1.5;
     context.beginPath();
     context.arc(0, 0, hazard.radius + 5, 0, Math.PI * 2);
     context.stroke();
-    context.shadowColor = "rgba(229, 107, 115, 0.65)";
-    context.shadowBlur = 9;
-    context.fillStyle = "#e56b73";
+    context.shadowColor = accent;
+    context.shadowBlur = 11;
+    context.fillStyle = accent;
     context.fillRect(
       -hazard.radius,
       -hazard.radius,
       hazard.radius * 2,
       hazard.radius * 2,
     );
-    context.strokeStyle = "#ffe0e2";
+    context.strokeStyle = highlight;
     context.lineWidth = 2;
     context.shadowBlur = 0;
     context.strokeRect(
@@ -1672,21 +1788,38 @@ function drawHazards() {
       hazard.radius * 2,
       hazard.radius * 2,
     );
-    context.fillStyle = "#411c22";
-    context.fillRect(1, -3, hazard.radius + 4, 6);
+    context.fillStyle = isScanner ? "#3d2146" : "#4a3019";
+    if (isScanner) {
+      context.beginPath();
+      context.arc(0, 0, 3.5, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = highlight;
+      context.lineWidth = 1.5;
+      context.stroke();
+    } else {
+      context.fillRect(1, -3, hazard.radius + 4, 6);
+    }
 
     context.restore();
-    context.font = "800 8px system-ui";
+    context.font = "900 9px system-ui";
     context.textAlign = "center";
-    const labelWidth = context.measureText(hazard.label).width + 10;
-    context.fillStyle = "rgba(25, 16, 23, 0.9)";
+    const labelWidth = context.measureText(hazard.label).width + 12;
+    context.fillStyle = labelFill;
+    context.strokeStyle = accent;
+    context.lineWidth = 1.5;
     context.fillRect(
       hazard.x - labelWidth / 2,
-      hazard.y - hazard.radius - 22,
+      hazard.y - hazard.radius - 24,
       labelWidth,
-      14,
+      16,
     );
-    context.fillStyle = "#ffd1d5";
+    context.strokeRect(
+      hazard.x - labelWidth / 2,
+      hazard.y - hazard.radius - 24,
+      labelWidth,
+      16,
+    );
+    context.fillStyle = highlight;
     context.fillText(hazard.label, hazard.x, hazard.y - hazard.radius - 12);
   }
 }
@@ -2003,6 +2136,7 @@ function draw() {
   drawGuardPatrolRoutes();
   drawObstacles();
   drawObjectives();
+  drawObjectiveNotice();
   drawHazards();
   drawGuardBodies();
   drawPlayer();

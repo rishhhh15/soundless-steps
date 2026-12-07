@@ -160,6 +160,7 @@ button {
   color: #9ce0b6;
   background: rgb(28 69 49 / 55%);
   box-shadow: 0 0 12px rgb(102 214 163 / 18%);
+  animation: exit-open 520ms ease-out;
 }
 
 .objective-indicator {
@@ -190,16 +191,55 @@ button {
   transition: color 220ms ease;
 }
 
+#keycardIndicator:not(.collected) {
+  border-color: rgb(119 196 230 / 70%);
+  color: #d9f3ff;
+  background: rgb(24 51 71 / 82%);
+  box-shadow: 0 0 10px rgb(119 196 230 / 16%);
+}
+
+#keycardIndicator:not(.collected)::before {
+  content: "K";
+  color: #77c4e6;
+}
+
+#relayIndicator:not(.collected) {
+  border-color: rgb(213 170 114 / 76%);
+  color: #ffe4b9;
+  background: rgb(65 47 28 / 82%);
+  box-shadow: 0 0 10px rgb(213 170 114 / 16%);
+}
+
+#relayIndicator:not(.collected)::before {
+  content: "R";
+  color: #e8bc83;
+}
+
 .objective-indicator.collected {
   color: #9ce0b6;
   border-color: rgb(102 214 163 / 70%);
   background: rgb(28 69 49 / 55%);
   box-shadow: 0 0 10px rgb(102 214 163 / 15%);
+  animation: objective-secured 520ms ease-out;
 }
 
 .objective-indicator.collected::before {
   content: "[x]";
   color: #66d6a3;
+}
+
+@keyframes objective-secured {
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 16px rgb(102 214 163 / 42%);
+  }
+}
+
+@keyframes exit-open {
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 18px rgb(102 214 163 / 52%);
+  }
 }
 
 .hud-label {
