@@ -181,6 +181,7 @@ const timerIndicator = document.getElementById("timerIndicator");
 const targetProgress = document.getElementById("targetProgress");
 const hud = document.querySelector(".hud");
 const objectiveIndicators = document.getElementById("objectiveIndicators");
+const exitStatus = document.getElementById("exitStatus");
 const keycardIndicator = document.getElementById("keycardIndicator");
 const relayIndicator = document.getElementById("relayIndicator");
 const audioButton = document.getElementById("audioButton");
@@ -1069,7 +1070,13 @@ function updateHud() {
     "aria-label",
     `Current level ${levelNumber}: ${levels[state.levelIndex].name}`,
   );
-  noiseStatus.textContent = state.noiseIsLoud ? "LOUD" : "QUIET";
+  noiseStatus.textContent = state.noiseIsLoud ? "LOUD · GO" : "QUIET · WAIT";
+  noiseStatus.setAttribute(
+    "aria-label",
+    state.noiseIsLoud
+      ? "LOUD: safe to move"
+      : "QUIET: stop or hide to avoid detection",
+  );
   scoreIndicator.textContent = String(displayedScore);
   scoreIndicator.setAttribute("aria-label", `Stealth score ${displayedScore}`);
   timerIndicator.textContent = formatElapsedTime(runStats.elapsedSeconds);
@@ -1081,11 +1088,20 @@ function updateHud() {
   targetProgress.classList.toggle("hidden", !hasObjectives);
   objectiveIndicators.classList.toggle("hidden", !hasObjectives);
   if (hasObjectives) {
+    const exitUnlocked = collectedObjectives === objectives.length;
     targetProgress.textContent =
       `TARGETS ${collectedObjectives}/${objectives.length}`;
     targetProgress.setAttribute(
       "aria-label",
-      `Objectives collected: ${collectedObjectives} of ${objectives.length}`,
+      `Objectives collected: ${collectedObjectives} of ${objectives.length}. Exit ${exitUnlocked ? "unlocked" : "locked"}.`,
+    );
+    exitStatus.textContent = exitUnlocked ? "EXIT OPEN" : "EXIT LOCKED";
+    exitStatus.classList.toggle("unlocked", exitUnlocked);
+    exitStatus.setAttribute(
+      "aria-label",
+      exitUnlocked
+        ? "Exit open; both objectives secured."
+        : "Exit locked; collect both objectives.",
     );
   }
   updateObjectiveIndicator(

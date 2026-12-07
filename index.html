@@ -22,7 +22,11 @@
           <div class="hud-panel noise-panel">
             <strong id="levelIndicator" class="level-indicator" aria-label="Current level 1">LEVEL 1</strong>
             <span class="hud-label">Background noise</span>
-            <strong id="noiseStatus" class="noise-status loud">LOUD</strong>
+            <strong
+              id="noiseStatus"
+              class="noise-status loud"
+              aria-label="LOUD: safe to move"
+            >LOUD · GO</strong>
             <span id="noiseCountdown" class="noise-countdown" aria-hidden="true"></span>
           </div>
           <div class="hud-panel run-panel">
@@ -37,9 +41,10 @@
               <span id="riskWarning" class="risk-warning hidden" aria-hidden="true">RISK RISING</span>
             </div>
           </div>
-          <div id="objectiveIndicators" class="objective-indicators hidden" role="group" aria-label="Level 2 objectives">
+          <div id="objectiveIndicators" class="objective-indicators hidden" role="group" aria-label="Level 2 objectives and exit access">
             <span id="keycardIndicator" class="objective-indicator">KEYCARD</span>
             <span id="relayIndicator" class="objective-indicator">RELAY</span>
+            <strong id="exitStatus" class="exit-status" aria-label="Exit locked; collect both objectives.">EXIT LOCKED</strong>
           </div>
         </div>
 
@@ -56,8 +61,8 @@
           <div class="screen-card">
             <p class="eyebrow">G0338</p>
             <h2>Reach the exit unseen.</h2>
-            <p>Move with the <strong>LOUD</strong> noise. Moving while it is <strong>QUIET</strong> raises detection.</p>
-            <p class="controls-copy">Use <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd> to move, <kbd>E</kbd> to hide in marked cover, and <kbd>P</kbd> or <kbd>Esc</kbd> to pause. Press <kbd>E</kbd> again to leave cover.</p>
+            <p><strong>Stealth rule:</strong> Move only during <strong>LOUD</strong> noise; it masks your footsteps. Stop or hide during <strong>QUIET</strong> noise to avoid detection.</p>
+            <p class="controls-copy"><strong>Controls:</strong> <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd> to move; <kbd>E</kbd> to hide or leave marked cover; <kbd>P</kbd> or <kbd>Esc</kbd> to pause.</p>
             <button id="playButton" class="primary-button" type="button">Play</button>
           </div>
         </div>
